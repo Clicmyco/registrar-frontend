@@ -598,3 +598,45 @@ export function resolveHoldClearanceRequest(requestId, { approved, reviewerNote 
     body: JSON.stringify({ approved, reviewerNote }),
   });
 }
+// --- Course Override Petitions (v3.6) ---
+export function submitOverridePetition({
+  petitionType,
+  courseId = null,
+  termId = null,
+  requestedMaxCredits = null,
+  studentJustification,
+}) {
+  return apiRequest("/overrides", {
+    method: "POST",
+    body: JSON.stringify({
+      petitionType,
+      courseId,
+      termId,
+      requestedMaxCredits,
+      studentJustification,
+    }),
+  });
+}
+
+export function getMyOverridePetitions() {
+  return apiRequest("/overrides/my");
+}
+
+export function getAllOverridePetitions(status = "") {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiRequest(`/overrides${query}`);
+}
+
+export function resolveOverridePetition(
+  petitionId,
+  { approved, approvedMaxCredits = null, reviewerNote = null }
+) {
+  return apiRequest(`/overrides/${petitionId}/resolve`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      approved,
+      approvedMaxCredits,
+      reviewerNote,
+    }),
+  });
+}

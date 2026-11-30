@@ -15,16 +15,16 @@ import TermManagementPanel from "../components/TermManagementPanel";
 import CurriculumManagerPanel from "../components/CurriculumManagerPanel";
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
 import StudentHoldsManagerPanel from "../components/StudentHoldsManagerPanel";
+import HoldClearanceReviewPanel from "../components/HoldClearanceReviewPanel";
+import OverridePetitionReviewPanel from "../components/OverridePetitionReviewPanel";
 import RegistrarAnalyticsPanel from "../components/RegistrarAnalyticsPanel";
 import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
-import HoldClearanceReviewPanel from "../components/HoldClearanceReviewPanel";
-
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(false);
   const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
-  const [holdsRefreshKey, setHoldsRefreshKey] = useState(0); 
+  const [holdsRefreshKey, setHoldsRefreshKey] = useState(0);
 
   // Create Course Form State
   const [courseCode, setCourseCode] = useState("");
@@ -331,7 +331,7 @@ export default function AdminDashboard({ user, navigate }) {
           </div>
         )}
 
-        {/* Live Registrar Operations & Academic Analytics (v2.9) */}
+        {/* Live Registrar Operations & Academic Analytics */}
         <RegistrarAnalyticsPanel
           selectedTermId={filterTermId}
           terms={terms}
@@ -822,12 +822,17 @@ export default function AdminDashboard({ user, navigate }) {
         {canAssignGrades && <TermManagementPanel />}
         <AdvisorApprovalQueue onDecision={loadCourses} />
         <HoldClearanceReviewPanel
-           onResolved={() => {
-           setHoldsRefreshKey((k) => k + 1);
-           setAnalyticsRefreshKey((k) => k + 1);
-           }}
+          onResolved={() => {
+            setHoldsRefreshKey((k) => k + 1);
+            setAnalyticsRefreshKey((k) => k + 1);
+          }}
         />
-        <StudentHoldsManagerPanel  key={holdsRefreshKey}/>
+        <OverridePetitionReviewPanel
+          onResolved={() => {
+            setAnalyticsRefreshKey((k) => k + 1);
+          }}
+        />
+        <StudentHoldsManagerPanel key={holdsRefreshKey} />
         {isAdmin && <AdminGovernancePanel />}
         {canAssignGrades && <CurriculumManagerPanel courses={courses} />}
         {canAssignGrades && <AuditLogInspectorPanel refreshTrigger={analyticsRefreshKey} />}

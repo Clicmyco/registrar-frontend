@@ -17,6 +17,7 @@ import NotificationBell from "../components/NotificationBell";
 import GpaSimulatorPanel from "../components/GpaSimulatorPanel";
 import CreditStandingMeter from "../components/CreditStandingMeter";
 import RegistrationWaitlistTracker from "../components/RegistrationWaitlistTracker";
+import CourseOverridePanel from "../components/CourseOverridePanel";
 
 const gradePointsMap = {
   A: 4.0,
@@ -54,6 +55,7 @@ export default function Dashboard({ user, navigate }) {
   const [isLoading, setIsLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [prefillPetition, setPrefillPetition] = useState(null);
 
   const isAdmin = user?.roles?.includes("ROLE_ADMIN");
   const isStudent = user?.roles?.includes("ROLE_STUDENT");
@@ -95,7 +97,44 @@ export default function Dashboard({ user, navigate }) {
       setFeedback({ type: "success", text: message });
       await loadDashboardData();
     } catch (err) {
-      setFeedback({ type: "error", text: err.message });
+      const msg = err.message || "Failed to request course.";
+      const targetCourse = courses.find((c) => c.id === courseId);
+      let petitionAction = null;
+
+      if (msg.includes("Prerequisite required") && targetCourse) {
+        petitionAction = {
+          label: `Petition ${targetCourse.courseCode} Waiver`,
+          payload: {
+            petitionType: "PREREQUISITE_WAIVER",
+            courseId: targetCourse.id,
+          },
+        };
+      } else if (msg.includes("Credit limit exceeded")) {
+        const viewed =
+          terms.find((t) => String(t.id) === String(selectedTermId)) || activeTerm;
+        const committedCredits = enrollments
+          .filter(
+            (e) =>
+              ["ENROLLED", "PENDING_APPROVAL", "WAITLISTED"].includes(e.status) &&
+              (!viewed || !e.termCode || e.termCode === viewed.code)
+          )
+          .reduce((sum, item) => sum + item.credits, 0);
+        const neededCredits = Math.min(
+          27,
+          Math.max(20, committedCredits + (targetCourse?.credits || 3))
+        );
+
+        petitionAction = {
+          label: `Petition ${neededCredits}-Cr Overload`,
+          payload: {
+            petitionType: "CREDIT_OVERLOAD",
+            termId: viewed?.id || null,
+            requestedMaxCredits: neededCredits,
+          },
+        };
+      }
+
+      setFeedback({ type: "error", text: msg, petitionAction });
     } finally {
       setActionLoadingId(null);
     }
@@ -354,7 +393,7 @@ export default function Dashboard({ user, navigate }) {
         {/* Live Feedback Banner */}
         {feedback && (
           <div
-            className={`p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between ${
+            className={`p-3.5 rounded-xl border text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
               feedback.type === "error"
                 ? "bg-rose-50 border-rose-200 text-rose-800"
                 : "bg-emerald-50 border-emerald-200 text-emerald-800"
@@ -368,12 +407,30 @@ export default function Dashboard({ user, navigate }) {
               ></i>
               {feedback.text}
             </span>
-            <button
-              onClick={() => setFeedback(null)}
-              className="text-slate-500 hover:text-slate-800 font-bold ml-4"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-2 ml-auto">
+              {feedback.petitionAction && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrefillPetition({
+                      ...feedback.petitionAction.payload,
+                      _ts: Date.now(),
+                    });
+                    setFeedback(null);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-2xs"
+                >
+                  <i className="fa-solid fa-file-signature mr-1"></i>
+                  {feedback.petitionAction.label}
+                </button>
+              )}
+              <button
+                onClick={() => setFeedback(null)}
+                className="text-slate-500 hover:text-slate-800 font-bold ml-2"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
 
@@ -402,7 +459,7 @@ export default function Dashboard({ user, navigate }) {
           </div>
         )}
 
-        {/* Main Workspace: Official Transcript OR Registration + Right Column Stack + Timetable */}
+        {/* Main Workspace: Official Transcript OR Registration + Right Column Stack + Petitions + Timetable */}
         {showTranscript && !isAdmin ? (
           <OfficialTranscript onBack={() => setShowTranscript(false)} />
         ) : (
@@ -709,6 +766,15 @@ export default function Dashboard({ user, navigate }) {
               )}
 
             </div>
+
+            {!isAdmin && (
+              <CourseOverridePanel
+                courses={courses}
+                terms={terms}
+                prefillPetition={prefillPetition}
+                onClearPrefill={() => setPrefillPetition(null)}
+              />
+            )}
 
             {!isAdmin && (
               <WeeklyTimetable
