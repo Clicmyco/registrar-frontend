@@ -27,3 +27,6 @@ jobs:
         env:
           VITE_API_URL: /api
         run: npm run build
+      - name: Verify Frontend Docker Image
+        if: hashFiles('Dockerfile') != ''
+        run: docker build --build-arg VITE_API_URL=/api -t hsis-registrar-portal:ci .

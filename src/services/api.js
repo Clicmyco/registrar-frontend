@@ -575,3 +575,26 @@ export async function verifyOfficialTranscript(code) {
 
   return data;
 }
+// --- Student Hold Clearance Requests (v3.4) ---
+export function submitHoldClearanceRequest({ holdId, studentStatement, referenceNumber }) {
+  return apiRequest("/holds/clearance", {
+    method: "POST",
+    body: JSON.stringify({ holdId, studentStatement, referenceNumber }),
+  });
+}
+
+export function getMyHoldClearanceRequests() {
+  return apiRequest("/holds/clearance/my");
+}
+
+export function getAllHoldClearanceRequests(status = "") {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiRequest(`/holds/clearance${query}`);
+}
+
+export function resolveHoldClearanceRequest(requestId, { approved, reviewerNote }) {
+  return apiRequest(`/holds/clearance/${requestId}/resolve`, {
+    method: "PATCH",
+    body: JSON.stringify({ approved, reviewerNote }),
+  });
+}
