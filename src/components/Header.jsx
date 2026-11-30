@@ -65,6 +65,12 @@ export default function Header({ navigate, currentView, user, onLogout, onUserUp
               <button onClick={() => navigate("services")} className={getBtnStyle("services")}>
                 Services
               </button>
+              <button
+                onClick={() => navigate("verify-transcript")}
+                className={getBtnStyle("verify-transcript")}
+              >
+                Verify Transcript
+              </button>
               <button onClick={() => navigate("dashboard")} className={getBtnStyle("dashboard")}>
                 {isAdmin ? "Registrar Portal" : "Student Registrar"}
               </button>
@@ -147,6 +153,12 @@ export default function Header({ navigate, currentView, user, onLogout, onUserUp
               className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               Services
+            </button>
+            <button
+              onClick={() => handleNav("verify-transcript")}
+              className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Verify Transcript
             </button>
             <button
               onClick={() => handleNav("dashboard")}

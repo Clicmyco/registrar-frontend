@@ -1,3 +1,4 @@
+// src/components/OfficialTranscript.jsx
 import { useState, useEffect } from "react";
 import { getMyTranscript } from "../services/api";
 
@@ -56,6 +57,7 @@ export default function OfficialTranscript({ onBack }) {
   const [transcript, setTranscript] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [copiedType, setCopiedType] = useState(null);
 
   useEffect(() => {
     const loadTranscript = async () => {
@@ -72,6 +74,24 @@ export default function OfficialTranscript({ onBack }) {
     };
     loadTranscript();
   }, []);
+
+  const copyText = async (text, type) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    setCopiedType(type);
+    setTimeout(() => setCopiedType(null), 2000);
+  };
 
   if (loading) {
     return (
@@ -96,6 +116,10 @@ export default function OfficialTranscript({ onBack }) {
     "bg-slate-100 text-slate-700 border-slate-200";
 
   const termSections = groupRecordsByTerm(transcript.records || []);
+  const verificationCode = transcript.verificationCode || "";
+  const verificationLink = verificationCode
+    ? `${window.location.origin}/?code=${encodeURIComponent(verificationCode)}`
+    : "";
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print:shadow-none print:border-slate-400">
@@ -129,16 +153,75 @@ export default function OfficialTranscript({ onBack }) {
               Student: <strong className="text-slate-800">{transcript.studentName}</strong> ({transcript.studentEmail})
             </p>
           </div>
-          <div className="text-left sm:text-right text-xs text-slate-500">
+          <div className="text-left sm:text-right text-xs text-slate-500 space-y-0.5">
             <div>
               Student ID:{" "}
               <span className="font-mono font-semibold text-slate-800">
                 HSIS-{String(transcript.studentId).padStart(5, "0")}
               </span>
             </div>
+            {verificationCode && (
+              <div>
+                Verification ID:{" "}
+                <span className="font-mono font-bold text-indigo-700">
+                  {verificationCode}
+                </span>
+              </div>
+            )}
             <div>Issued: {new Date(transcript.generatedAt).toLocaleDateString()}</div>
           </div>
         </div>
+
+        {/* Official Credential Verification Seal */}
+        {verificationCode && (
+          <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 text-sm">
+                <i className="fa-solid fa-certificate"></i>
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    Official Verification Code:
+                  </span>
+                  <code className="px-2.5 py-0.5 rounded-lg bg-white border border-indigo-200 font-mono text-xs font-extrabold text-indigo-800 select-all">
+                    {verificationCode}
+                  </code>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Employers and admissions offices can verify this record publicly via the Registrar Transcript Verifier.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
+              <button
+                type="button"
+                onClick={() => copyText(verificationCode, "code")}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition"
+              >
+                <i
+                  className={`fa-solid ${
+                    copiedType === "code" ? "fa-check text-emerald-600" : "fa-copy"
+                  } mr-1.5`}
+                ></i>
+                {copiedType === "code" ? "Copied!" : "Copy Code"}
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText(verificationLink, "link")}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+              >
+                <i
+                  className={`fa-solid ${
+                    copiedType === "link" ? "fa-check" : "fa-link"
+                  } mr-1.5`}
+                ></i>
+                {copiedType === "link" ? "Link Copied!" : "Copy Verify Link"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Cumulative Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -236,8 +319,11 @@ export default function OfficialTranscript({ onBack }) {
         )}
 
         {/* Footer Verification Line */}
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
-          <span>HSIS Academic Registrar Management System</span>
+        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span>
+            HSIS Academic Registrar Management System
+            {verificationCode ? ` • Verification ID: ${verificationCode}` : ""}
+          </span>
           <span>Total Quality Points: {transcript.totalQualityPoints.toFixed(2)}</span>
         </div>
       </div>

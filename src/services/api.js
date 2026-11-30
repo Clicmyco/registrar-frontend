@@ -1,4 +1,4 @@
-// Reads VITE_API_URL from .env (or Vercel/Netlify env vars) and strips any trailing slash
+
 // Reads VITE_API_URL from .env (or Docker build args) without duplicating /api
 const RAW_API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8081").replace(/\/+$/, "");
 const BASE_URL = RAW_API_URL.endsWith("/api") ? RAW_API_URL : `${RAW_API_URL}/api`;
@@ -550,4 +550,28 @@ export function sendSectionAnnouncement(courseId, payload) {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+// --- Public Transcript Verification (v3.2) ---
+export async function verifyOfficialTranscript(code) {
+  const cleaned = encodeURIComponent((code || "").trim());
+  const response = await fetch(`${BASE_URL}/public/transcripts/verify/${cleaned}`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+  });
+
+  const contentType = response.headers.get("content-type");
+  const data =
+    contentType && contentType.includes("application/json")
+      ? await response.json()
+      : await response.text();
+
+  if (!response.ok) {
+    const errorMessage =
+      (data && typeof data === "object" && data.message) ||
+      (typeof data === "string" && data) ||
+      `Verification failed (${response.status})`;
+    throw new Error(errorMessage);
+  }
+
+  return data;
 }

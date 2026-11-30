@@ -12,10 +12,14 @@ import AuthPreview from "./pages/AuthPreview";
 import Footer from "./components/Footer";
 import AdminDashboard from "./pages/AdminDashboard";
 import InstructorDashboard from "./pages/InstructorDashboard";
+import TranscriptVerificationPage from "./pages/TranscriptVerificationPage";
 import { getStoredUser, logoutUser } from "./services/api";
 
 export default function App() {
-  const [currentView, setCurrentView] = useState("home");
+  const [currentView, setCurrentView] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("code") ? "verify-transcript" : "home";
+  });
 
   // Initialize user session from localStorage if a valid JWT already exists
   const [user, setUser] = useState(() => getStoredUser());
@@ -58,6 +62,8 @@ export default function App() {
         return <Values />;
       case "services":
         return <Services />;
+      case "verify-transcript":
+        return <TranscriptVerificationPage navigate={setCurrentView} />;
       case "dashboard":
         return renderDashboardView();
       case "instructor-dashboard":
