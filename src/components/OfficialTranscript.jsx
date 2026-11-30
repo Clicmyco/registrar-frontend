@@ -1,6 +1,6 @@
 // src/components/OfficialTranscript.jsx
 import { useState, useEffect } from "react";
-import { getMyTranscript } from "../services/api";
+import { getMyTranscript, downloadMyDiplomaPdf } from "../services/api";
 
 const standingStyles = {
   "Dean's List": "bg-indigo-50 text-indigo-800 border-indigo-200",
@@ -58,6 +58,8 @@ export default function OfficialTranscript({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [copiedType, setCopiedType] = useState(null);
+  const [isDownloadingDiploma, setIsDownloadingDiploma] = useState(false);
+  const [diplomaError, setDiplomaError] = useState("");
 
   useEffect(() => {
     const loadTranscript = async () => {
@@ -93,6 +95,18 @@ export default function OfficialTranscript({ onBack }) {
     setTimeout(() => setCopiedType(null), 2000);
   };
 
+  const handleDownloadDiploma = async () => {
+    setDiplomaError("");
+    setIsDownloadingDiploma(true);
+    try {
+      await downloadMyDiplomaPdf();
+    } catch (err) {
+      setDiplomaError(err.message || "Failed to download diploma certificate.");
+    } finally {
+      setIsDownloadingDiploma(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
@@ -121,26 +135,50 @@ export default function OfficialTranscript({ onBack }) {
     ? `${window.location.origin}/?code=${encodeURIComponent(verificationCode)}`
     : "";
 
+  const isConferred = Boolean(transcript.conferredProgramName);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print:shadow-none print:border-slate-400">
       {/* Action Bar */}
-      <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between print:hidden">
+      <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <button
           onClick={onBack}
           className="text-xs font-semibold text-slate-600 hover:text-indigo-600 transition"
         >
           ← Back to Course Registration
         </button>
-        <button
-          onClick={() => window.print()}
-          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm"
-        >
-          <i className="fa-solid fa-print mr-1.5"></i>Print / Save as PDF
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isConferred && (
+            <button
+              type="button"
+              disabled={isDownloadingDiploma}
+              onClick={handleDownloadDiploma}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm"
+            >
+              <i className="fa-solid fa-graduation-cap mr-1.5"></i>
+              {isDownloadingDiploma
+                ? "Generating Diploma..."
+                : "Download Diploma Certificate (PDF)"}
+            </button>
+          )}
+          <button
+            onClick={() => window.print()}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm"
+          >
+            <i className="fa-solid fa-print mr-1.5"></i>Print / Save as PDF
+          </button>
+        </div>
       </div>
 
       {/* Transcript Body */}
       <div className="p-6 sm:p-8 space-y-6">
+        {diplomaError && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium print:hidden">
+            {diplomaError}
+          </div>
+        )}
+
         <div className="border-b-2 border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-indigo-700">
@@ -171,6 +209,48 @@ export default function OfficialTranscript({ onBack }) {
             <div>Issued: {new Date(transcript.generatedAt).toLocaleDateString()}</div>
           </div>
         </div>
+
+        {/* Official Conferred Degree Seal */}
+        {isConferred && (
+          <div className="p-4 rounded-xl bg-emerald-50/80 border-2 border-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 text-base">
+                <i className="fa-solid fa-graduation-cap"></i>
+              </div>
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                  Official Degree Conferred
+                </div>
+                <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                  {transcript.conferredProgramName} ({transcript.conferredProgramCode})
+                </div>
+                <p className="text-xs text-slate-700 mt-0.5">
+                  Awarded to{" "}
+                  <strong>
+                    {transcript.conferredDiplomaName || transcript.studentName}
+                  </strong>
+                  {transcript.conferredAt
+                    ? ` on ${new Date(transcript.conferredAt).toLocaleDateString(undefined, {
+                        month: "long",
+                        day: "2-digit",
+                        year: "numeric",
+                      })}`
+                    : ""}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={isDownloadingDiploma}
+              onClick={handleDownloadDiploma}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition shrink-0 print:hidden"
+            >
+              <i className="fa-solid fa-award mr-1.5"></i>
+              {isDownloadingDiploma ? "Generating..." : "Download Diploma"}
+            </button>
+          </div>
+        )}
 
         {/* Official Credential Verification Seal */}
         {verificationCode && (

@@ -8,7 +8,7 @@ export default function TranscriptVerificationPage({ navigate }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
 
- const normalizeVerificationCode = (raw) => {
+  const normalizeVerificationCode = (raw) => {
     const upper = (raw || "").trim().toUpperCase();
     const compact = upper.replace(/[^A-Z0-9]/g, "");
     if (/^HSIS\d{4}[A-Z0-9]{8}$/.test(compact)) {
@@ -26,20 +26,6 @@ export default function TranscriptVerificationPage({ navigate }) {
     }
 
     setCodeInput(cleaned);
-    setIsVerifying(true);
-    setError("");
-    setResult(null);
-
-    try {
-      const data = await verifyOfficialTranscript(cleaned);
-      setResult(data);
-    } catch (err) {
-      setError(err.message || "No official transcript record matches that verification code.");
-    } finally {
-      setIsVerifying(false);
-    }
-  
-
     setIsVerifying(true);
     setError("");
     setResult(null);
@@ -184,6 +170,30 @@ export default function TranscriptVerificationPage({ navigate }) {
             </div>
 
             <div className="p-6 space-y-5">
+              {/* Conferred Degree Credential Banner */}
+              {result.conferredProgramName && (
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-300 flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 text-sm">
+                    <i className="fa-solid fa-graduation-cap"></i>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      Official Degree Conferral Verified
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                      {result.conferredProgramName} ({result.conferredProgramCode})
+                    </div>
+                    <div className="text-xs text-slate-700 mt-0.5">
+                      Diploma Holder:{" "}
+                      <strong>{result.conferredDiplomaName || result.studentName}</strong>
+                      {result.conferredAt
+                        ? ` • Conferred ${formatIssuedDate(result.conferredAt)}`
+                        : ""}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                   <div className="text-[11px] font-bold uppercase text-slate-500">

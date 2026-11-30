@@ -7,6 +7,7 @@ import {
   getMyActiveHolds,
   getMyTranscript,
   getAllTerms,
+  downloadMyDiplomaPdf,
 } from "../services/api";
 
 const statusStyles = {
@@ -354,13 +355,26 @@ export default function DegreeAuditPanel({ refreshTrigger }) {
                 )}
               </div>
 
-              {activeOrConferredPetition.status === "CONFERRED" &&
-                activeOrConferredPetition.conferredAt && (
-                  <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl shrink-0">
-                    Conferred{" "}
-                    {new Date(activeOrConferredPetition.conferredAt).toLocaleDateString()}
-                  </div>
-                )}
+              {activeOrConferredPetition.status === "CONFERRED" && (
+  <div className="flex flex-wrap items-center gap-2 shrink-0">
+    {activeOrConferredPetition.conferredAt && (
+      <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+        Conferred{" "}
+        {new Date(activeOrConferredPetition.conferredAt).toLocaleDateString()}
+      </div>
+    )}
+    <button
+      type="button"
+      onClick={() =>
+        downloadMyDiplomaPdf().catch((err) => setError(err.message))
+      }
+      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-2xs"
+    >
+      <i className="fa-solid fa-award mr-1.5"></i>
+      Download Diploma PDF
+    </button>
+  </div>
+)}
             </div>
           ) : (
             latestRejectedPetition && (

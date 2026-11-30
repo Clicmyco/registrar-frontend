@@ -711,3 +711,40 @@ export function reviewGraduationPetition(
     }),
   });
 }
+// --- Conferred Degree Diploma PDF (v4.0) ---
+async function triggerPdfBlobDownload(endpoint, fallbackFilename) {
+  const token = localStorage.getItem("token");
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: "GET",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(errText || "Failed to download official diploma PDF.");
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export function downloadMyDiplomaPdf() {
+  return triggerPdfBlobDownload(
+    "/transcripts/my-diploma-pdf",
+    "Official_Diploma_Certificate.pdf"
+  );
+}
+
+export function downloadStudentDiplomaPdf(studentId) {
+  return triggerPdfBlobDownload(
+    `/transcripts/student/${studentId}/diploma-pdf`,
+    `Official_Diploma_Student_${studentId}.pdf`
+  );
+}
