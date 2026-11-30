@@ -640,3 +640,35 @@ export function resolveOverridePetition(
     }),
   });
 }
+// --- Official Transcript Email Dispatch (v3.8) ---
+export function dispatchMyTranscript({
+  recipientName,
+  recipientEmail,
+  organizationName = "",
+  purposeNote = "",
+}) {
+  return apiRequest("/transcripts/my-dispatch", {
+    method: "POST",
+    body: JSON.stringify({
+      recipientName,
+      recipientEmail,
+      organizationName: organizationName || null,
+      purposeNote: purposeNote || null,
+    }),
+  });
+}
+
+export function dispatchStudentTranscript(
+  studentId,
+  { recipientName, recipientEmail, organizationName = "", purposeNote = "" }
+) {
+  return apiRequest(`/transcripts/student/${studentId}/dispatch`, {
+    method: "POST",
+    body: JSON.stringify({
+      recipientName,
+      recipientEmail,
+      organizationName: organizationName || null,
+      purposeNote: purposeNote || null,
+    }),
+  });
+}

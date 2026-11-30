@@ -18,6 +18,7 @@ import GpaSimulatorPanel from "../components/GpaSimulatorPanel";
 import CreditStandingMeter from "../components/CreditStandingMeter";
 import RegistrationWaitlistTracker from "../components/RegistrationWaitlistTracker";
 import CourseOverridePanel from "../components/CourseOverridePanel";
+import TranscriptDispatchModal from "../components/TranscriptDispatchModal";
 
 const gradePointsMap = {
   A: 4.0,
@@ -52,6 +53,7 @@ export default function Dashboard({ user, navigate }) {
   const [includePending, setIncludePending] = useState(false);
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isDispatchOpen, setIsDispatchOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -365,6 +367,17 @@ export default function Dashboard({ user, navigate }) {
             <div className="flex items-center gap-2 shrink-0">
               {!isAdmin && (
                 <>
+                
+                <button
+                       type="button"
+                     onClick={() => setIsDispatchOpen(true)}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+                >
+                     <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
+                     Email Transcript
+                </button>
+
+
                   <button
                     type="button"
                     disabled={isDownloadingPdf}
@@ -788,8 +801,23 @@ export default function Dashboard({ user, navigate }) {
 
             <DegreeAuditPanel refreshTrigger={enrollments.length} />
           </>
+
+          
         )}
       </section>
+      {!isAdmin && (
+  <TranscriptDispatchModal
+    isOpen={isDispatchOpen}
+    onClose={() => setIsDispatchOpen(false)}
+    studentName={displayName}
+    onDispatched={(res) =>
+      setFeedback({
+        type: "success",
+        text: `Official transcript (${res.verificationCode}) emailed to ${res.recipientEmail}.`,
+      })
+    }
+  />
+)}
     </main>
   );
 }
