@@ -6,6 +6,7 @@ import {
   assignGrade,
 } from "../services/api";
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
+import SectionAnnouncementToolbar from "../components/SectionAnnouncementToolbar";
 
 const GRADE_OPTIONS = ["", "A", "A-", "B+", "B", "C+", "C", "D", "F"];
 
@@ -284,6 +285,13 @@ export default function InstructorDashboard({ user, navigate }) {
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                       {enrolledStudents.length} Active Students
                     </span>
+                    <SectionAnnouncementToolbar
+                      course={selectedCourse}
+                      enrolledCount={enrolledStudents.length}
+                      onAnnouncementSent={(msg) =>
+                        setFeedback({ type: "success", text: msg })
+                      }
+                    />
                     <BatchGradeToolbar
                       course={selectedCourse}
                       onGradesUpdated={() => handleSelectCourse(selectedCourse)}

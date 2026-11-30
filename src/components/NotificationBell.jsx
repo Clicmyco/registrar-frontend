@@ -22,6 +22,11 @@ const TYPE_STYLES = {
     badge: "bg-rose-50 text-rose-700 border-rose-200",
     icon: "fa-solid fa-circle-exclamation text-rose-600",
   },
+  ANNOUNCEMENT: {
+    label: "Announcement",
+    badge: "bg-sky-50 text-sky-700 border-sky-200",
+    icon: "fa-solid fa-bullhorn text-sky-600",
+  },
   SYSTEM: {
     label: "System",
     badge: "bg-slate-100 text-slate-700 border-slate-200",

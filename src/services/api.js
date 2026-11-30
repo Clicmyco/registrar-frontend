@@ -544,3 +544,10 @@ export function getAuditLogs(category = "ALL", query = "") {
   const qs = params.toString() ? `?${params.toString()}` : "";
   return authJsonRequest(`/admin/audit-logs${qs}`, { method: "GET" });
 }
+// --- Instructor Section Announcements (v3.1) ---
+export function sendSectionAnnouncement(courseId, payload) {
+  return authJsonRequest(`/courses/${courseId}/announcements`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
