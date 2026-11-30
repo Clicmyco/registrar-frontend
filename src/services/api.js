@@ -672,3 +672,42 @@ export function dispatchStudentTranscript(
     }),
   });
 }
+// --- Graduation Clearance & Degree Conferral (v3.9) ---
+export function submitGraduationPetition({
+  programCode = null,
+  diplomaName,
+  targetTermId = null,
+  studentNote = "",
+}) {
+  return apiRequest("/graduation", {
+    method: "POST",
+    body: JSON.stringify({
+      programCode: programCode || null,
+      diplomaName,
+      targetTermId: targetTermId ? Number(targetTermId) : null,
+      studentNote: studentNote || null,
+    }),
+  });
+}
+
+export function getMyGraduationPetitions() {
+  return apiRequest("/graduation/my");
+}
+
+export function getAllGraduationPetitions(status = "") {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiRequest(`/graduation${query}`);
+}
+
+export function reviewGraduationPetition(
+  petitionId,
+  { action, reviewerNote = "" }
+) {
+  return apiRequest(`/graduation/${petitionId}/review`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      action,
+      reviewerNote: reviewerNote || null,
+    }),
+  });
+}

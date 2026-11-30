@@ -19,6 +19,7 @@ import HoldClearanceReviewPanel from "../components/HoldClearanceReviewPanel";
 import OverridePetitionReviewPanel from "../components/OverridePetitionReviewPanel";
 import RegistrarAnalyticsPanel from "../components/RegistrarAnalyticsPanel";
 import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
+import GraduationReviewPanel from "../components/GraduationReviewPanel";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -831,6 +832,12 @@ export default function AdminDashboard({ user, navigate }) {
           onResolved={() => {
             setAnalyticsRefreshKey((k) => k + 1);
           }}
+        />
+        <GraduationReviewPanel
+          canConfer={canAssignGrades}
+          onUpdated={() => {
+            setAnalyticsRefreshKey((k) => k + 1);
+         }}
         />
         <StudentHoldsManagerPanel key={holdsRefreshKey} />
         {isAdmin && <AdminGovernancePanel />}
