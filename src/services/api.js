@@ -199,10 +199,6 @@ export function updateUserStatus(userId, active) {
   });
 }
 
-export function getAuditLogs() {
-  return apiRequest("/admin/audit-logs", { method: "GET" });
-}
-
 // --- Advisor / Registrar Approval Workflow ---
 export function getPendingEnrollments() {
   return apiRequest("/enrollments/pending", { method: "GET" });
@@ -539,4 +535,12 @@ export function confirmPasswordReset({ email, code, newPassword }) {
 export function getRegistrarAnalytics(termId = null) {
   const query = termId ? `?termId=${encodeURIComponent(termId)}` : "";
   return authJsonRequest(`/admin/analytics${query}`, { method: "GET" });
+}
+// --- System Audit Log Inspector (v3.0) ---
+export function getAuditLogs(category = "ALL", query = "") {
+  const params = new URLSearchParams();
+  if (category && category !== "ALL") params.set("category", category);
+  if (query && query.trim()) params.set("query", query.trim());
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return authJsonRequest(`/admin/audit-logs${qs}`, { method: "GET" });
 }

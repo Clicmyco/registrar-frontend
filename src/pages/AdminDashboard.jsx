@@ -16,6 +16,7 @@ import CurriculumManagerPanel from "../components/CurriculumManagerPanel";
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
 import StudentHoldsManagerPanel from "../components/StudentHoldsManagerPanel";
 import RegistrarAnalyticsPanel from "../components/RegistrarAnalyticsPanel";
+import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -168,6 +169,7 @@ export default function AdminDashboard({ user, navigate }) {
         newInstructorId ? Number(newInstructorId) : null
       );
       setCourses((prev) => prev.map((c) => (c.id === course.id ? updated : c)));
+      setAnalyticsRefreshKey((k) => k + 1);
       setFeedback({
         type: "success",
         text: updated.instructorName || updated.instructorEmail
@@ -819,6 +821,7 @@ export default function AdminDashboard({ user, navigate }) {
         <StudentHoldsManagerPanel />
         {isAdmin && <AdminGovernancePanel />}
         {canAssignGrades && <CurriculumManagerPanel courses={courses} />}
+        {canAssignGrades && <AuditLogInspectorPanel refreshTrigger={analyticsRefreshKey} />}
       </section>
     </main>
   );
