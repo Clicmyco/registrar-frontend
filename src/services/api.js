@@ -804,3 +804,19 @@ export function evaluateTermAcademicStanding(termId, placeProbationHolds = true)
     }
   );
 }
+// --- Dynamic Section Capacity Expansion & FIFO Waitlist Promotion (v4.3) ---
+export function updateCourseSection(
+  courseId,
+  { maxCapacity, meetingDays = null, startTime = null, endTime = null, room = null }
+) {
+  return apiRequest(`/courses/${courseId}/section`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      maxCapacity: Number(maxCapacity),
+      meetingDays: meetingDays || null,
+      startTime: startTime || null,
+      endTime: endTime || null,
+      room: room || null,
+    }),
+  });
+}

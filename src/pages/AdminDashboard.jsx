@@ -22,6 +22,8 @@ import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
 import GraduationReviewPanel from "../components/GraduationReviewPanel";
 import CourseGradebookModal from "../components/CourseGradebookModal";
 import AcademicStandingPanel from "../components/AcademicStandingPanel";
+import SectionCapacityModal from "../components/SectionCapacityModal";
+
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -49,6 +51,7 @@ export default function AdminDashboard({ user, navigate }) {
   const [endTime, setEndTime] = useState("");
   const [room, setRoom] = useState("");
   const [gradebookCourseId, setGradebookCourseId] = useState(null);
+const [editingSectionCourse, setEditingSectionCourse] = useState(null);
 
   const toggleDay = (day) => {
     setSelectedDays((prev) =>
@@ -694,15 +697,26 @@ export default function AdminDashboard({ user, navigate }) {
                             <td className="py-3 px-2 text-right">
                               <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                                 {canAssignGrades && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setGradebookCourseId(course.id)}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
-                                  >
-                                    <i className="fa-solid fa-calculator mr-1"></i>
-                                    Gradebook
-                                  </button>
-                                )}
+  <>
+    <button
+      type="button"
+      onClick={() => setEditingSectionCourse(course)}
+      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition"
+      title="Edit seat capacity, room, or schedule"
+    >
+      <i className="fa-solid fa-sliders mr-1"></i>
+      Section
+    </button>
+    <button
+      type="button"
+      onClick={() => setGradebookCourseId(course.id)}
+      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
+    >
+      <i className="fa-solid fa-calculator mr-1"></i>
+      Gradebook
+    </button>
+  </>
+)}
                                 <button
                                   type="button"
                                   onClick={() => handleInspectRoster(course)}
@@ -891,6 +905,31 @@ export default function AdminDashboard({ user, navigate }) {
           setAnalyticsRefreshKey((k) => k + 1);
         }}
       />
+
+      <SectionCapacityModal
+  isOpen={Boolean(editingSectionCourse)}
+  course={editingSectionCourse}
+  onClose={() => setEditingSectionCourse(null)}
+  onUpdated={(res) => {
+    if (res?.course) {
+      setCourses((prev) =>
+        prev.map((c) => (c.id === res.course.id ? res.course : c))
+      );
+      if (selectedCourse && selectedCourse.id === res.course.id) {
+        setSelectedCourse(res.course);
+        handleInspectRoster(res.course);
+      }
+    }
+    setAnalyticsRefreshKey((k) => k + 1);
+    setFeedback({
+      type: "success",
+      text:
+        res?.promotedCount > 0 && Array.isArray(res.promotedStudentEmails)
+          ? `${res.message} (${res.promotedStudentEmails.join(", ")})`
+          : res?.message || "Section updated.",
+    });
+  }}
+/>
     </main>
   );
 }
