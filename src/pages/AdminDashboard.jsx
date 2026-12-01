@@ -21,6 +21,7 @@ import RegistrarAnalyticsPanel from "../components/RegistrarAnalyticsPanel";
 import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
 import GraduationReviewPanel from "../components/GraduationReviewPanel";
 import CourseGradebookModal from "../components/CourseGradebookModal";
+import AcademicStandingPanel from "../components/AcademicStandingPanel";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -846,6 +847,15 @@ export default function AdminDashboard({ user, navigate }) {
         </div>
 
         {canAssignGrades && <TermManagementPanel />}
+        {canAssignGrades && (
+  <AcademicStandingPanel
+    terms={terms}
+    onEvaluated={() => {
+      setHoldsRefreshKey((k) => k + 1);
+      setAnalyticsRefreshKey((k) => k + 1);
+    }}
+  />
+)}
         <AdvisorApprovalQueue onDecision={loadCourses} />
         <HoldClearanceReviewPanel
           onResolved={() => {

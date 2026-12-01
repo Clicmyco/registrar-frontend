@@ -791,3 +791,16 @@ export function publishGradebookFinalGrades(courseId) {
 export function getMyCourseGradeBreakdown(courseId) {
   return apiRequest(`/gradebook/my-course/${courseId}`);
 }
+// --- End-of-Term Academic Standing & Probation Automation (v4.2) ---
+export function previewTermAcademicStanding(termId) {
+  return apiRequest(`/academic-standing/term/${termId}`);
+}
+
+export function evaluateTermAcademicStanding(termId, placeProbationHolds = true) {
+  return apiRequest(
+    `/academic-standing/evaluate/${termId}?placeProbationHolds=${Boolean(placeProbationHolds)}`,
+    {
+      method: "POST",
+    }
+  );
+}
