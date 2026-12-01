@@ -903,3 +903,50 @@ export function getInstructorExamSchedule() {
 export function getCourseProctorSheet(courseId) {
   return apiRequest(`/exams/course/${courseId}/proctor-sheet`);
 }
+// --- Bulk Course & Student CSV Importer (v4.9) ---
+export function downloadBulkImportTemplate(type) {
+  const normalized = String(type || "").toLowerCase();
+  return downloadCsv(
+    `/import/templates/${normalized}`,
+    `hsis_${normalized}_import_template.csv`
+  );
+}
+
+async function uploadBulkCsv(endpoint, file, dryRun = true) {
+  const token = localStorage.getItem("token");
+  const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:8080/api";
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch(`${baseUrl}${endpoint}?dryRun=${dryRun ? "true" : "false"}`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+
+  const rawText = await res.text();
+  let parsed = null;
+  try {
+    parsed = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!res.ok) {
+    const message =
+      (parsed && (parsed.message || parsed.error)) ||
+      rawText ||
+      `Bulk import request failed (${res.status}).`;
+    throw new Error(message);
+  }
+
+  return parsed;
+}
+
+export function importCoursesCsv(file, dryRun = true) {
+  return uploadBulkCsv("/import/courses", file, dryRun);
+}
+
+export function importStudentsCsv(file, dryRun = true) {
+  return uploadBulkCsv("/import/students", file, dryRun);
+}

@@ -28,6 +28,7 @@ import AcademicStandingPanel from "../components/AcademicStandingPanel";
 import SectionCapacityModal from "../components/SectionCapacityModal";
 import ExamScheduleModal from "../components/ExamScheduleModal";
 import ExamConflictMatrixPanel from "../components/ExamConflictMatrixPanel";
+import BulkCsvImportModal from "../components/BulkCsvImportModal";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -59,6 +60,7 @@ export default function AdminDashboard({ user, navigate }) {
   const [savingGradeId, setSavingGradeId] = useState(null);
   const [droppingEnrollmentId, setDroppingEnrollmentId] = useState(null);
   const [examScheduleCourse, setExamScheduleCourse] = useState(null);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isExportingUtilization, setIsExportingUtilization] = useState(false);
   const [isExportingRoster, setIsExportingRoster] = useState(false);
 
@@ -678,18 +680,27 @@ export default function AdminDashboard({ user, navigate }) {
                     <i className="fa-solid fa-rotate mr-1"></i>Refresh
                   </button>
 
-                  {canAssignGrades && (
-                    <button
-                      type="button"
-                      onClick={handleExportUtilizationCsv}
-                      disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
-                      className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
-                    >
-                      <i className="fa-solid fa-file-csv mr-1"></i>
-                      {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
-                    </button>
-                  )}
-                </div>
+{canAssignGrades && (
+  <>
+    <button
+      type="button"
+      onClick={() => setIsBulkImportOpen(true)}
+      className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition"
+    >
+      <i className="fa-solid fa-file-import mr-1"></i>
+      Bulk CSV Import
+    </button>
+    <button
+      type="button"
+      onClick={handleExportUtilizationCsv}
+      disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
+      className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+    >
+      <i className="fa-solid fa-file-csv mr-1"></i>
+      {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
+    </button>
+  </>
+)}                </div>
               </div>
 
               {isLoadingCourses ? (
@@ -1102,6 +1113,21 @@ export default function AdminDashboard({ user, navigate }) {
           });
         }}
       />
+
+      <BulkCsvImportModal
+  isOpen={isBulkImportOpen}
+  onClose={() => setIsBulkImportOpen(false)}
+  onImported={(summary) => {
+    loadCourses();
+    setFeedback({
+      type: "success",
+      text:
+        summary.importType === "COURSES"
+          ? `Bulk imported ${summary.validOrImportedCount} course(s) into the catalog.`
+          : `Bulk onboarded ${summary.validOrImportedCount} student account(s).`,
+    });
+  }}
+/>
     </main>
   );
 }
