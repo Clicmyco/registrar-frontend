@@ -1,6 +1,6 @@
 // src/components/ExamConflictMatrixPanel.jsx
 import { useState, useEffect } from "react";
-import { getExamConflictMatrix } from "../services/api";
+import { getExamConflictMatrix, exportMasterExamTimetableCsv } from "../services/api";
 
 export default function ExamConflictMatrixPanel({
   selectedTermId = "",
@@ -11,6 +11,7 @@ export default function ExamConflictMatrixPanel({
 }) {
   const [matrix, setMatrix] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState("");
 
   const loadMatrix = async () => {
@@ -30,6 +31,18 @@ export default function ExamConflictMatrixPanel({
     loadMatrix();
   }, [selectedTermId, refreshTrigger]);
 
+  const handleExportMasterCsv = async () => {
+    setIsExporting(true);
+    setError("");
+    try {
+      await exportMasterExamTimetableCsv(selectedTermId || null);
+    } catch (err) {
+      setError(err.message || "Failed to export master exam timetable CSV.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const openCourseEditor = (courseId) => {
     if (typeof onEditExam !== "function") return;
     const match = courses.find((c) => c.id === courseId);
@@ -38,32 +51,45 @@ export default function ExamConflictMatrixPanel({
 
   const studentConflicts = matrix?.studentConflicts || [];
   const roomConflicts = matrix?.roomConflicts || [];
+  const roomOccupancies = matrix?.roomOccupancies || [];
   const totalClashes = studentConflicts.length + roomConflicts.length;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
             Examination Timetable Audit
           </div>
           <h3 className="text-base font-bold text-slate-900">
-            Final Exam Schedule &amp; Conflict Matrix
+            Final Exam Schedule, Hall Occupancy &amp; Conflict Matrix
           </h3>
           <p className="text-xs text-slate-500">
-            Detects overlapping student exam windows and exam hall double-bookings across published courses
+            Monitors date-by-hall seat occupancy, student exam clashes, and double-bookings
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadMatrix}
-          disabled={isLoading}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50 transition"
-        >
-          <i className="fa-solid fa-rotate mr-1.5"></i>
-          {isLoading ? "Scanning..." : "Scan Conflicts"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={loadMatrix}
+            disabled={isLoading}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50 transition"
+          >
+            <i className="fa-solid fa-rotate mr-1.5"></i>
+            {isLoading ? "Scanning..." : "Scan Conflicts"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportMasterCsv}
+            disabled={isLoading || isExporting}
+            className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+          >
+            <i className="fa-solid fa-file-csv mr-1.5"></i>
+            {isExporting ? "Exporting..." : "Export Master Exam CSV"}
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -254,6 +280,91 @@ export default function ExamConflictMatrixPanel({
                     )}
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Hall & Date Seat Occupancy Matrix */}
+      {roomOccupancies.length > 0 && (
+        <div className="space-y-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              <i className="fa-solid fa-door-open mr-1.5 text-teal-700"></i>
+              Hall &amp; Date Seat Occupancy Matrix ({roomOccupancies.length} slot{roomOccupancies.length === 1 ? "" : "s"})
+            </div>
+          </div>
+
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                <tr>
+                  <th className="py-2.5 px-3">Exam Date</th>
+                  <th className="py-2.5 px-3">Exam Hall / Room</th>
+                  <th className="py-2.5 px-3">Time Slot</th>
+                  <th className="py-2.5 px-3">Scheduled Courses</th>
+                  <th className="py-2.5 px-3">Candidates / Cap.</th>
+                  <th className="py-2.5 px-3">Occupancy</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {roomOccupancies.map((occ, idx) => {
+                  const pct = occ.occupancyPercent ?? 0;
+                  const barColor = occ.hasRoomConflict
+                    ? "bg-amber-500"
+                    : pct >= 90
+                    ? "bg-rose-500"
+                    : pct >= 65
+                    ? "bg-teal-600"
+                    : "bg-indigo-600";
+
+                  return (
+                    <tr
+                      key={`${occ.examDate}-${occ.examRoom}-${occ.examStartTime}-${idx}`}
+                      className={occ.hasRoomConflict ? "bg-amber-50/40" : "hover:bg-slate-50/70"}
+                    >
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                        {occ.examDate}
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                        <div className="flex items-center gap-1.5">
+                          <span>{occ.examRoom}</span>
+                          {occ.hasRoomConflict && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              COLLISION
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                        {occ.examStartTime?.slice(0, 5)}–{occ.examEndTime?.slice(0, 5)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-mono font-bold text-indigo-700">
+                          {(occ.courseCodes || []).join(", ")}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs">
+                          {(occ.courseTitles || []).join(" • ")}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-800 whitespace-nowrap">
+                        <strong>{occ.enrolledCandidates}</strong> / {occ.totalSectionCapacity}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <div className="w-20 h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${barColor}`}
+                              style={{ width: `${Math.min(100, pct)}%` }}
+                            />
+                          </div>
+                          <span className="font-mono font-semibold text-slate-700">{pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -983,3 +983,12 @@ export function exportAuditLogsCsv({
     `hsis_audit_logs_${today}.csv`
   );
 }
+// --- Master Final Exam Timetable CSV Export (v5.1) ---
+export function exportMasterExamTimetableCsv(termId = null) {
+  const qs = termId ? `?termId=${encodeURIComponent(termId)}` : "";
+  const today = new Date().toISOString().slice(0, 10);
+  return downloadCsv(
+    `/exams/export.csv${qs}`,
+    `hsis_final_exam_timetable_${today}.csv`
+  );
+}// --- Master Final Exam Timetable CSV Export (v5.1) ---
