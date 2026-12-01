@@ -19,6 +19,7 @@ import CreditStandingMeter from "../components/CreditStandingMeter";
 import RegistrationWaitlistTracker from "../components/RegistrationWaitlistTracker";
 import CourseOverridePanel from "../components/CourseOverridePanel";
 import TranscriptDispatchModal from "../components/TranscriptDispatchModal";
+import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
 
 const gradePointsMap = {
   A: 4.0,
@@ -54,6 +55,7 @@ export default function Dashboard({ user, navigate }) {
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isDispatchOpen, setIsDispatchOpen] = useState(false);
+  const [gradeBreakdownCourse, setGradeBreakdownCourse] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -367,16 +369,14 @@ export default function Dashboard({ user, navigate }) {
             <div className="flex items-center gap-2 shrink-0">
               {!isAdmin && (
                 <>
-                
-                <button
-                       type="button"
-                     onClick={() => setIsDispatchOpen(true)}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
-                >
-                     <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
-                     Email Transcript
-                </button>
-
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchOpen(true)}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+                  >
+                    <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
+                    Email Transcript
+                  </button>
 
                   <button
                     type="button"
@@ -631,12 +631,27 @@ export default function Dashboard({ user, navigate }) {
                                 {isAdmin ? (
                                   <span className="text-xs text-slate-400">Catalog Item</span>
                                 ) : enrollment?.status === "ENROLLED" ? (
-                                  <div className="inline-flex items-center gap-2">
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                                     <span
                                       className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${statusBadge.ENROLLED}`}
                                     >
                                       Enrolled
                                     </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setGradeBreakdownCourse({
+                                          courseId: course.id,
+                                          courseCode: course.courseCode,
+                                          courseTitle: course.title,
+                                        })
+                                      }
+                                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition"
+                                      title="View itemized assessment scores"
+                                    >
+                                      <i className="fa-solid fa-chart-pie mr-1"></i>
+                                      Scores
+                                    </button>
                                     <button
                                       disabled={isBusy}
                                       onClick={() => handleDrop(enrollment.enrollmentId, course.id)}
@@ -801,23 +816,32 @@ export default function Dashboard({ user, navigate }) {
 
             <DegreeAuditPanel refreshTrigger={enrollments.length} />
           </>
-
-          
         )}
       </section>
+
       {!isAdmin && (
-  <TranscriptDispatchModal
-    isOpen={isDispatchOpen}
-    onClose={() => setIsDispatchOpen(false)}
-    studentName={displayName}
-    onDispatched={(res) =>
-      setFeedback({
-        type: "success",
-        text: `Official transcript (${res.verificationCode}) emailed to ${res.recipientEmail}.`,
-      })
-    }
-  />
-)}
+        <>
+          <TranscriptDispatchModal
+            isOpen={isDispatchOpen}
+            onClose={() => setIsDispatchOpen(false)}
+            studentName={displayName}
+            onDispatched={(res) =>
+              setFeedback({
+                type: "success",
+                text: `Official transcript (${res.verificationCode}) emailed to ${res.recipientEmail}.`,
+              })
+            }
+          />
+
+          <StudentGradeBreakdownModal
+            isOpen={Boolean(gradeBreakdownCourse)}
+            courseId={gradeBreakdownCourse?.courseId}
+            courseCode={gradeBreakdownCourse?.courseCode}
+            courseTitle={gradeBreakdownCourse?.courseTitle}
+            onClose={() => setGradeBreakdownCourse(null)}
+          />
+        </>
+      )}
     </main>
   );
 }

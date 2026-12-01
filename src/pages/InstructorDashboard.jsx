@@ -7,6 +7,7 @@ import {
 } from "../services/api";
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
 import SectionAnnouncementToolbar from "../components/SectionAnnouncementToolbar";
+import CourseGradebookModal from "../components/CourseGradebookModal";
 
 const GRADE_OPTIONS = ["", "A", "A-", "B+", "B", "C+", "C", "D", "F"];
 
@@ -18,6 +19,7 @@ export default function InstructorDashboard({ user, navigate }) {
   const [roster, setRoster] = useState([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState(false);
   const [savingGradeId, setSavingGradeId] = useState(null);
+  const [gradebookCourseId, setGradebookCourseId] = useState(null);
 
   const [feedback, setFeedback] = useState(null);
 
@@ -285,6 +287,14 @@ export default function InstructorDashboard({ user, navigate }) {
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                       {enrolledStudents.length} Active Students
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setGradebookCourseId(selectedCourse.id)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-2xs"
+                    >
+                      <i className="fa-solid fa-calculator mr-1.5"></i>
+                      Weighted Gradebook
+                    </button>
                     <SectionAnnouncementToolbar
                       course={selectedCourse}
                       enrolledCount={enrolledStudents.length}
@@ -378,6 +388,17 @@ export default function InstructorDashboard({ user, navigate }) {
 
         </div>
       </section>
+
+      <CourseGradebookModal
+        isOpen={Boolean(gradebookCourseId)}
+        courseId={gradebookCourseId}
+        onClose={() => setGradebookCourseId(null)}
+        onPublished={() => {
+          if (selectedCourse && selectedCourse.id === gradebookCourseId) {
+            handleSelectCourse(selectedCourse);
+          }
+        }}
+      />
     </main>
   );
 }
