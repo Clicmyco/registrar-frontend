@@ -9,6 +9,7 @@ import {
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
 import SectionAnnouncementToolbar from "../components/SectionAnnouncementToolbar";
 import CourseGradebookModal from "../components/CourseGradebookModal";
+import ExamProctorSheetModal from "../components/ExamProctorSheetModal";
 
 const GRADE_OPTIONS = ["", "A", "A-", "B+", "B", "C+", "C", "D", "F"];
 
@@ -21,6 +22,8 @@ export default function InstructorDashboard({ user, navigate }) {
   const [isLoadingRoster, setIsLoadingRoster] = useState(false);
   const [savingGradeId, setSavingGradeId] = useState(null);
   const [gradebookCourseId, setGradebookCourseId] = useState(null);
+  const [proctorSheetCourseId, setProctorSheetCourseId] = useState(null);
+  const [isExportingRoster, setIsExportingRoster] = useState(false);
 
   const [feedback, setFeedback] = useState(null);
 
@@ -102,23 +105,21 @@ export default function InstructorDashboard({ user, navigate }) {
     }
   };
 
-  const [isExportingRoster, setIsExportingRoster] = useState(false);
-
-const handleExportRosterCsv = async () => {
-  if (!selectedCourse) return;
-  setIsExportingRoster(true);
-  setFeedback(null);
-  try {
-    await exportCourseRosterCsv(selectedCourse.id);
-  } catch (err) {
-    setFeedback({
-      type: "error",
-      text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
-    });
-  } finally {
-    setIsExportingRoster(false);
-  }
-};
+  const handleExportRosterCsv = async () => {
+    if (!selectedCourse) return;
+    setIsExportingRoster(true);
+    setFeedback(null);
+    try {
+      await exportCourseRosterCsv(selectedCourse.id);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
+      });
+    } finally {
+      setIsExportingRoster(false);
+    }
+  };
 
   if (!user || !canAccess) {
     return (
@@ -151,11 +152,13 @@ const handleExportRosterCsv = async () => {
 
   const enrolledStudents = roster.filter((r) => r.status === "ENROLLED");
   const gradedCount = enrolledStudents.filter((r) => Boolean(r.grade)).length;
+  const scheduledExamsCount = courses.filter(
+    (c) => c.examDate && c.examStartTime && c.examEndTime
+  ).length;
 
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
-
         {/* Faculty Header */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -170,15 +173,21 @@ const handleExportRosterCsv = async () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                {user.email} • Section Roster &amp; Official Gradebook
+                {user.email} • Section Roster, Exam Invigilation &amp; Official Gradebook
               </p>
             </div>
           </div>
 
-          <div className="flex gap-4 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+          <div className="flex flex-wrap gap-3 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
             <div className="bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
               <div className="text-xs text-slate-500">Assigned Sections</div>
               <div className="text-lg font-extrabold text-sky-700">{courses.length}</div>
+            </div>
+            <div className="bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
+              <div className="text-xs text-slate-500">Scheduled Exams</div>
+              <div className="text-lg font-extrabold text-teal-700">
+                {scheduledExamsCount} / {courses.length}
+              </div>
             </div>
             <div className="bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
               <div className="text-xs text-slate-500">Graded in Section</div>
@@ -216,7 +225,6 @@ const handleExportRosterCsv = async () => {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
           {/* LEFT COLUMN: Assigned Courses (4 Columns) */}
           <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -245,6 +253,9 @@ const handleExportRosterCsv = async () => {
               <div className="space-y-2.5">
                 {courses.map((course) => {
                   const isSelected = selectedCourse?.id === course.id;
+                  const hasExam = Boolean(
+                    course.examDate && course.examStartTime && course.examEndTime
+                  );
                   return (
                     <button
                       key={course.id}
@@ -278,6 +289,13 @@ const handleExportRosterCsv = async () => {
                           </span>
                         )}
                       </div>
+                      {hasExam && (
+                        <div className="mt-2 inline-flex items-center px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                          <i className="fa-solid fa-calendar-check mr-1"></i>
+                          Exam: {course.examDate} ({course.examStartTime.slice(0, 5)}–{course.examEndTime.slice(0, 5)})
+                          {course.examRoom ? ` • ${course.examRoom}` : ""}
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -301,11 +319,30 @@ const handleExportRosterCsv = async () => {
                     <h3 className="text-base font-bold text-slate-900">
                       {selectedCourse.courseCode} — {selectedCourse.title}
                     </h3>
+                    {selectedCourse.examDate &&
+                      selectedCourse.examStartTime &&
+                      selectedCourse.examEndTime && (
+                        <div className="text-xs text-teal-800 font-medium mt-1">
+                          <i className="fa-solid fa-calendar-check mr-1"></i>
+                          Final Exam: <strong>{selectedCourse.examDate}</strong> (
+                          {selectedCourse.examStartTime.slice(0, 5)}–
+                          {selectedCourse.examEndTime.slice(0, 5)})
+                          {selectedCourse.examRoom ? ` • ${selectedCourse.examRoom}` : ""}
+                        </div>
+                      )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                       {enrolledStudents.length} Active Students
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setProctorSheetCourseId(selectedCourse.id)}
+                      className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition shadow-2xs"
+                    >
+                      <i className="fa-solid fa-clipboard-check mr-1.5"></i>
+                      Proctor Sheet
+                    </button>
                     <button
                       type="button"
                       onClick={() => setGradebookCourseId(selectedCourse.id)}
@@ -325,16 +362,15 @@ const handleExportRosterCsv = async () => {
                       course={selectedCourse}
                       onGradesUpdated={() => handleSelectCourse(selectedCourse)}
                     />
-
                     <button
-                       type="button"
-                       onClick={handleExportRosterCsv}
-                       disabled={isLoadingRoster || isExportingRoster || roster.length === 0}
-                       className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50 transition"
+                      type="button"
+                      onClick={handleExportRosterCsv}
+                      disabled={isLoadingRoster || isExportingRoster || roster.length === 0}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50 transition"
                     >
-                        <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
-                     {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
-                  </button>
+                      <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
+                      {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
+                    </button>
                   </div>
                 </div>
 
@@ -414,7 +450,6 @@ const handleExportRosterCsv = async () => {
               </>
             )}
           </div>
-
         </div>
       </section>
 
@@ -427,6 +462,12 @@ const handleExportRosterCsv = async () => {
             handleSelectCourse(selectedCourse);
           }
         }}
+      />
+
+      <ExamProctorSheetModal
+        isOpen={Boolean(proctorSheetCourseId)}
+        courseId={proctorSheetCourseId}
+        onClose={() => setProctorSheetCourseId(null)}
       />
     </main>
   );

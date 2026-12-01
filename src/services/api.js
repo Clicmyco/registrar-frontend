@@ -895,3 +895,11 @@ export function getMyExamSchedule(termId = null) {
   const query = termId ? `?termId=${encodeURIComponent(termId)}` : "";
   return apiRequest(`/exams/my-schedule${query}`);
 }
+// --- Instructor Exam Schedule & Proctor Sign-In Sheet (v4.8) ---
+export function getInstructorExamSchedule() {
+  return apiRequest("/exams/instructor/my-exams");
+}
+
+export function getCourseProctorSheet(courseId) {
+  return apiRequest(`/exams/course/${courseId}/proctor-sheet`);
+}
