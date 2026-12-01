@@ -820,3 +820,13 @@ export function updateCourseSection(
     }),
   });
 }
+// --- Administrative / Post-Deadline Course Drop & Waitlist Promotion (v4.4) ---
+export function adminDropEnrollment(enrollmentId, reason = "") {
+  const query =
+    reason && reason.trim()
+      ? `?reason=${encodeURIComponent(reason.trim())}`
+      : "";
+  return apiRequest(`/enrollments/${enrollmentId}/admin${query}`, {
+    method: "DELETE",
+  });
+}

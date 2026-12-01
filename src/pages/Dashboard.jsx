@@ -296,6 +296,11 @@ export default function Dashboard({ user, navigate }) {
       ? (nameParts[0][0] + nameParts[nameParts.length - 1][0]).toUpperCase()
       : displayName.slice(0, 2).toUpperCase();
 
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
@@ -464,9 +469,24 @@ export default function Dashboard({ user, navigate }) {
               </span>
             </div>
             {activeTerm.addDropDeadline && (
-              <span className="text-slate-500">
-                Add / Drop Deadline:{" "}
-                <strong className="text-slate-700">{activeTerm.addDropDeadline}</strong>
+              <span
+                className={
+                  todayIso > activeTerm.addDropDeadline
+                    ? "text-amber-700 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {todayIso > activeTerm.addDropDeadline ? (
+                  <>
+                    <i className="fa-solid fa-lock mr-1"></i>
+                    Add / Drop Closed (Passed {activeTerm.addDropDeadline})
+                  </>
+                ) : (
+                  <>
+                    Add / Drop Deadline:{" "}
+                    <strong className="text-slate-700">{activeTerm.addDropDeadline}</strong>
+                  </>
+                )}
               </span>
             )}
           </div>
@@ -549,6 +569,12 @@ export default function Dashboard({ user, navigate }) {
                           const enrolledCount = course.enrolledCount ?? 0;
                           const maxCapacity = course.maxCapacity ?? 30;
                           const isFull = enrolledCount >= maxCapacity;
+
+                          const courseTerm =
+                            terms.find((t) => t.code === course.termCode) || activeTerm;
+                          const isAddDropClosed = Boolean(
+                            courseTerm?.addDropDeadline && todayIso > courseTerm.addDropDeadline
+                          );
 
                           return (
                             <tr key={course.id} className="hover:bg-slate-50 transition">
@@ -652,13 +678,23 @@ export default function Dashboard({ user, navigate }) {
                                       <i className="fa-solid fa-chart-pie mr-1"></i>
                                       Scores
                                     </button>
-                                    <button
-                                      disabled={isBusy}
-                                      onClick={() => handleDrop(enrollment.enrollmentId, course.id)}
-                                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 transition"
-                                    >
-                                      {isBusy ? "Dropping..." : "Drop"}
-                                    </button>
+                                    {isAddDropClosed ? (
+                                      <span
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200"
+                                        title={`Add/drop deadline (${courseTerm.addDropDeadline}) has passed. Contact your advisor or registrar for a late drop.`}
+                                      >
+                                        <i className="fa-solid fa-lock mr-1"></i>
+                                        Add/Drop Closed
+                                      </span>
+                                    ) : (
+                                      <button
+                                        disabled={isBusy}
+                                        onClick={() => handleDrop(enrollment.enrollmentId, course.id)}
+                                        className="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 transition"
+                                      >
+                                        {isBusy ? "Dropping..." : "Drop"}
+                                      </button>
+                                    )}
                                   </div>
                                 ) : enrollment?.status === "PENDING_APPROVAL" ? (
                                   <div className="inline-flex items-center gap-2">
@@ -667,14 +703,24 @@ export default function Dashboard({ user, navigate }) {
                                     >
                                       Pending Approval
                                     </span>
-                                    <button
-                                      disabled={isBusy}
-                                      onClick={() => handleDrop(enrollment.enrollmentId, course.id)}
-                                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 disabled:opacity-50 transition"
-                                      title="Cancel pending request"
-                                    >
-                                      {isBusy ? "..." : "Cancel"}
-                                    </button>
+                                    {isAddDropClosed ? (
+                                      <span
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200"
+                                        title={`Add/drop deadline (${courseTerm.addDropDeadline}) has passed.`}
+                                      >
+                                        <i className="fa-solid fa-lock mr-1"></i>
+                                        Locked
+                                      </span>
+                                    ) : (
+                                      <button
+                                        disabled={isBusy}
+                                        onClick={() => handleDrop(enrollment.enrollmentId, course.id)}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 disabled:opacity-50 transition"
+                                        title="Cancel pending request"
+                                      >
+                                        {isBusy ? "..." : "Cancel"}
+                                      </button>
+                                    )}
                                   </div>
                                 ) : enrollment?.status === "WAITLISTED" ? (
                                   <div className="inline-flex items-center gap-2">

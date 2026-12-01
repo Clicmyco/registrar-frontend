@@ -8,6 +8,7 @@ import {
   getAllTerms,
   getAdminUsers,
   assignCourseInstructor,
+  adminDropEnrollment,
 } from "../services/api";
 import AdminGovernancePanel from "../components/AdminGovernancePanel";
 import AdvisorApprovalQueue from "../components/AdvisorApprovalQueue";
@@ -23,7 +24,6 @@ import GraduationReviewPanel from "../components/GraduationReviewPanel";
 import CourseGradebookModal from "../components/CourseGradebookModal";
 import AcademicStandingPanel from "../components/AcademicStandingPanel";
 import SectionCapacityModal from "../components/SectionCapacityModal";
-
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -51,7 +51,9 @@ export default function AdminDashboard({ user, navigate }) {
   const [endTime, setEndTime] = useState("");
   const [room, setRoom] = useState("");
   const [gradebookCourseId, setGradebookCourseId] = useState(null);
-const [editingSectionCourse, setEditingSectionCourse] = useState(null);
+  const [editingSectionCourse, setEditingSectionCourse] = useState(null);
+  const [savingGradeId, setSavingGradeId] = useState(null);
+  const [droppingEnrollmentId, setDroppingEnrollmentId] = useState(null);
 
   const toggleDay = (day) => {
     setSelectedDays((prev) =>
@@ -63,7 +65,6 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [roster, setRoster] = useState([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState(false);
-  const [savingGradeId, setSavingGradeId] = useState(null);
   const GRADE_OPTIONS = ["", "A", "A-", "B+", "B", "C+", "C", "D", "F"];
 
   // Feedback Banner
@@ -126,6 +127,22 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
 
     if (!courseCode.trim() || !title.trim() || !credits) {
       setFeedback({ type: "error", text: "Please fill in course code, title, and credits." });
+      return;
+    }
+
+    if ((startTime && !endTime) || (!startTime && endTime)) {
+      setFeedback({
+        type: "error",
+        text: "Please provide both a Start Time and an End Time, or leave both blank.",
+      });
+      return;
+    }
+
+    if (startTime && endTime && startTime >= endTime) {
+      setFeedback({
+        type: "error",
+        text: `End Time (${endTime}) must be after Start Time (${startTime}). Check AM/PM settings.`,
+      });
       return;
     }
 
@@ -242,6 +259,39 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
       });
     } finally {
       setSavingGradeId(null);
+    }
+  };
+
+  const handleAdminDrop = async (entry) => {
+    const studentLabel = entry.studentName || entry.studentEmail || "this student";
+    const reason = window.prompt(
+      `Administrative / Late Drop for ${studentLabel} (${selectedCourse.courseCode}).\nOptional reason (leave blank for standard administrative drop):`,
+      ""
+    );
+    if (reason === null) return;
+
+    setDroppingEnrollmentId(entry.enrollmentId);
+    setFeedback(null);
+
+    try {
+      const res = await adminDropEnrollment(entry.enrollmentId, reason);
+      setFeedback({
+        type: "success",
+        text:
+          res?.message ||
+          `Dropped ${studentLabel} from ${selectedCourse.courseCode}.`,
+      });
+      await Promise.all([
+        handleInspectRoster(selectedCourse),
+        loadCourses(),
+      ]);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "Failed to process administrative drop.",
+      });
+    } finally {
+      setDroppingEnrollmentId(null);
     }
   };
 
@@ -697,26 +747,26 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
                             <td className="py-3 px-2 text-right">
                               <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                                 {canAssignGrades && (
-  <>
-    <button
-      type="button"
-      onClick={() => setEditingSectionCourse(course)}
-      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition"
-      title="Edit seat capacity, room, or schedule"
-    >
-      <i className="fa-solid fa-sliders mr-1"></i>
-      Section
-    </button>
-    <button
-      type="button"
-      onClick={() => setGradebookCourseId(course.id)}
-      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
-    >
-      <i className="fa-solid fa-calculator mr-1"></i>
-      Gradebook
-    </button>
-  </>
-)}
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingSectionCourse(course)}
+                                      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition"
+                                      title="Edit seat capacity, room, or schedule"
+                                    >
+                                      <i className="fa-solid fa-sliders mr-1"></i>
+                                      Section
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setGradebookCourseId(course.id)}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
+                                    >
+                                      <i className="fa-solid fa-calculator mr-1"></i>
+                                      Gradebook
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleInspectRoster(course)}
@@ -793,13 +843,19 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
                           <th className="py-2 px-2">Student</th>
                           <th className="py-2 px-2">Email</th>
                           <th className="py-2 px-2">Status</th>
-                          <th className="py-2 px-2 text-right">Official Grade</th>
+                          <th className="py-2 px-2 text-right">Grade / Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                         {roster.map((entry, idx) => {
                           const isEnrolled = entry.status === "ENROLLED";
                           const isSaving = savingGradeId === entry.enrollmentId;
+                          const canAdminDrop = [
+                            "ENROLLED",
+                            "PENDING_APPROVAL",
+                            "WAITLISTED",
+                          ].includes(entry.status);
+
                           return (
                             <tr key={entry.enrollmentId || idx} className="hover:bg-slate-50">
                               <td className="py-2.5 px-2 font-medium text-slate-900">
@@ -822,30 +878,48 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
                                 </span>
                               </td>
                               <td className="py-2.5 px-2 text-right">
-                                {isEnrolled ? (
-                                  canAssignGrades ? (
-                                    <select
-                                      value={entry.grade || ""}
-                                      disabled={isSaving}
-                                      onChange={(e) => handleGradeChange(entry.enrollmentId, e.target.value)}
-                                      className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
-                                    >
-                                      {GRADE_OPTIONS.map((g) => (
-                                        <option key={g || "IP"} value={g}>
-                                          {g ? g : "In Progress"}
-                                        </option>
-                                      ))}
-                                    </select>
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {isEnrolled ? (
+                                    canAssignGrades ? (
+                                      <select
+                                        value={entry.grade || ""}
+                                        disabled={isSaving}
+                                        onChange={(e) =>
+                                          handleGradeChange(entry.enrollmentId, e.target.value)
+                                        }
+                                        className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+                                      >
+                                        {GRADE_OPTIONS.map((g) => (
+                                          <option key={g || "IP"} value={g}>
+                                            {g ? g : "In Progress"}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold">
+                                        {entry.grade || "In Progress"}
+                                      </span>
+                                    )
                                   ) : (
-                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold">
-                                      {entry.grade || "In Progress"}
+                                    <span className="text-xs text-slate-400 italic">
+                                      {entry.status.replace("_", " ")}
                                     </span>
-                                  )
-                                ) : (
-                                  <span className="text-xs text-slate-400 italic">
-                                    {entry.status.replace("_", " ")}
-                                  </span>
-                                )}
+                                  )}
+
+                                  {canAdminDrop && (
+                                    <button
+                                      type="button"
+                                      disabled={droppingEnrollmentId === entry.enrollmentId}
+                                      onClick={() => handleAdminDrop(entry)}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold disabled:opacity-50 transition"
+                                      title="Process administrative or late drop (auto-promotes next waitlisted student)"
+                                    >
+                                      {droppingEnrollmentId === entry.enrollmentId
+                                        ? "Dropping..."
+                                        : "Admin Drop"}
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -862,14 +936,14 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
 
         {canAssignGrades && <TermManagementPanel />}
         {canAssignGrades && (
-  <AcademicStandingPanel
-    terms={terms}
-    onEvaluated={() => {
-      setHoldsRefreshKey((k) => k + 1);
-      setAnalyticsRefreshKey((k) => k + 1);
-    }}
-  />
-)}
+          <AcademicStandingPanel
+            terms={terms}
+            onEvaluated={() => {
+              setHoldsRefreshKey((k) => k + 1);
+              setAnalyticsRefreshKey((k) => k + 1);
+            }}
+          />
+        )}
         <AdvisorApprovalQueue onDecision={loadCourses} />
         <HoldClearanceReviewPanel
           onResolved={() => {
@@ -907,29 +981,29 @@ const [editingSectionCourse, setEditingSectionCourse] = useState(null);
       />
 
       <SectionCapacityModal
-  isOpen={Boolean(editingSectionCourse)}
-  course={editingSectionCourse}
-  onClose={() => setEditingSectionCourse(null)}
-  onUpdated={(res) => {
-    if (res?.course) {
-      setCourses((prev) =>
-        prev.map((c) => (c.id === res.course.id ? res.course : c))
-      );
-      if (selectedCourse && selectedCourse.id === res.course.id) {
-        setSelectedCourse(res.course);
-        handleInspectRoster(res.course);
-      }
-    }
-    setAnalyticsRefreshKey((k) => k + 1);
-    setFeedback({
-      type: "success",
-      text:
-        res?.promotedCount > 0 && Array.isArray(res.promotedStudentEmails)
-          ? `${res.message} (${res.promotedStudentEmails.join(", ")})`
-          : res?.message || "Section updated.",
-    });
-  }}
-/>
+        isOpen={Boolean(editingSectionCourse)}
+        course={editingSectionCourse}
+        onClose={() => setEditingSectionCourse(null)}
+        onUpdated={(res) => {
+          if (res?.course) {
+            setCourses((prev) =>
+              prev.map((c) => (c.id === res.course.id ? res.course : c))
+            );
+            if (selectedCourse && selectedCourse.id === res.course.id) {
+              setSelectedCourse(res.course);
+              handleInspectRoster(res.course);
+            }
+          }
+          setAnalyticsRefreshKey((k) => k + 1);
+          setFeedback({
+            type: "success",
+            text:
+              res?.promotedCount > 0 && Array.isArray(res.promotedStudentEmails)
+                ? `${res.message} (${res.promotedStudentEmails.join(", ")})`
+                : res?.message || "Section updated.",
+          });
+        }}
+      />
     </main>
   );
 }
