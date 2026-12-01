@@ -20,6 +20,7 @@ import OverridePetitionReviewPanel from "../components/OverridePetitionReviewPan
 import RegistrarAnalyticsPanel from "../components/RegistrarAnalyticsPanel";
 import AuditLogInspectorPanel from "../components/AuditLogInspectorPanel";
 import GraduationReviewPanel from "../components/GraduationReviewPanel";
+import CourseGradebookModal from "../components/CourseGradebookModal";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -46,6 +47,7 @@ export default function AdminDashboard({ user, navigate }) {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [room, setRoom] = useState("");
+  const [gradebookCourseId, setGradebookCourseId] = useState(null);
 
   const toggleDay = (day) => {
     setSelectedDays((prev) =>
@@ -564,7 +566,7 @@ export default function AdminDashboard({ user, navigate }) {
                 <div>
                   <h3 className="text-base font-bold text-slate-900">Active Course Catalog</h3>
                   <p className="text-xs text-slate-500">
-                    Click &ldquo;View Roster&rdquo; on any course to inspect enrolled students
+                    Click &ldquo;View Roster&rdquo; to inspect enrolled students or &ldquo;Gradebook&rdquo; for weighted scoring
                   </p>
                 </div>
 
@@ -689,16 +691,29 @@ export default function AdminDashboard({ user, navigate }) {
                               </div>
                             </td>
                             <td className="py-3 px-2 text-right">
-                              <button
-                                onClick={() => handleInspectRoster(course)}
-                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                                  isSelected
-                                    ? "bg-indigo-600 text-white"
-                                    : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                                }`}
-                              >
-                                View Roster
-                              </button>
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                {canAssignGrades && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGradebookCourseId(course.id)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition"
+                                  >
+                                    <i className="fa-solid fa-calculator mr-1"></i>
+                                    Gradebook
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleInspectRoster(course)}
+                                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                                    isSelected
+                                      ? "bg-indigo-600 text-white"
+                                      : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                  }`}
+                                >
+                                  View Roster
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -726,13 +741,23 @@ export default function AdminDashboard({ user, navigate }) {
                       {roster.filter((r) => r.status === "ENROLLED").length} Active / {roster.length} Total
                     </span>
                     {canAssignGrades && (
-                      <BatchGradeToolbar
-                        course={selectedCourse}
-                        onGradesUpdated={() => {
-                          handleInspectRoster(selectedCourse);
-                          setAnalyticsRefreshKey((k) => k + 1);
-                        }}
-                      />
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setGradebookCourseId(selectedCourse.id)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-2xs"
+                        >
+                          <i className="fa-solid fa-calculator mr-1.5"></i>
+                          Weighted Gradebook
+                        </button>
+                        <BatchGradeToolbar
+                          course={selectedCourse}
+                          onGradesUpdated={() => {
+                            handleInspectRoster(selectedCourse);
+                            setAnalyticsRefreshKey((k) => k + 1);
+                          }}
+                        />
+                      </>
                     )}
                   </div>
                 </div>
@@ -837,13 +862,25 @@ export default function AdminDashboard({ user, navigate }) {
           canConfer={canAssignGrades}
           onUpdated={() => {
             setAnalyticsRefreshKey((k) => k + 1);
-         }}
+          }}
         />
         <StudentHoldsManagerPanel key={holdsRefreshKey} />
         {isAdmin && <AdminGovernancePanel />}
         {canAssignGrades && <CurriculumManagerPanel courses={courses} />}
         {canAssignGrades && <AuditLogInspectorPanel refreshTrigger={analyticsRefreshKey} />}
       </section>
+
+      <CourseGradebookModal
+        isOpen={Boolean(gradebookCourseId)}
+        courseId={gradebookCourseId}
+        onClose={() => setGradebookCourseId(null)}
+        onPublished={() => {
+          if (selectedCourse && selectedCourse.id === gradebookCourseId) {
+            handleInspectRoster(selectedCourse);
+          }
+          setAnalyticsRefreshKey((k) => k + 1);
+        }}
+      />
     </main>
   );
 }

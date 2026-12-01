@@ -748,3 +748,46 @@ export function downloadStudentDiplomaPdf(studentId) {
     `Official_Diploma_Student_${studentId}.pdf`
   );
 }
+
+// --- Faculty Gradebook & Weighted Assessment Calculator (v4.1) ---
+export function getCourseGradebook(courseId) {
+  return apiRequest(`/gradebook/course/${courseId}`);
+}
+
+export function addGradebookComponent(
+  courseId,
+  { name, weightPercentage, maxScore = 100, displayOrder = null }
+) {
+  return apiRequest(`/gradebook/course/${courseId}/components`, {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      weightPercentage: Number(weightPercentage),
+      maxScore: maxScore ? Number(maxScore) : 100,
+      displayOrder: displayOrder ? Number(displayOrder) : null,
+    }),
+  });
+}
+
+export function deleteGradebookComponent(componentId) {
+  return apiRequest(`/gradebook/components/${componentId}`, {
+    method: "DELETE",
+  });
+}
+
+export function saveGradebookScores(courseId, entries) {
+  return apiRequest(`/gradebook/course/${courseId}/scores`, {
+    method: "POST",
+    body: JSON.stringify(entries),
+  });
+}
+
+export function publishGradebookFinalGrades(courseId) {
+  return apiRequest(`/gradebook/course/${courseId}/publish`, {
+    method: "POST",
+  });
+}
+
+export function getMyCourseGradeBreakdown(courseId) {
+  return apiRequest(`/gradebook/my-course/${courseId}`);
+}
