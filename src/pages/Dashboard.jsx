@@ -22,6 +22,7 @@ import TranscriptDispatchModal from "../components/TranscriptDispatchModal";
 import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
 //import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
 import StudentExamAdmissionSlipModal from "../components/StudentExamAdmissionSlipModal";
+import StudentTuitionStatementModal from "../components/StudentTuitionStatementModal";
 
 const gradePointsMap = {
   A: 4.0,
@@ -63,6 +64,7 @@ export default function Dashboard({ user, navigate }) {
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [prefillPetition, setPrefillPetition] = useState(null);
+  const [isTuitionOpen, setIsTuitionOpen] = useState(false);
 
   const isAdmin = user?.roles?.includes("ROLE_ADMIN");
   const isStudent = user?.roles?.includes("ROLE_STUDENT");
@@ -308,114 +310,128 @@ export default function Dashboard({ user, navigate }) {
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
 
-        {/* Profile Summary Header */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 shrink-0 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg">
-              {initials}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 truncate">
-                  {displayName}
-                </h2>
-                <span
-                  className={`px-2 py-0.5 text-xs font-semibold rounded whitespace-nowrap shrink-0 ${
-                    isAdmin
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-emerald-100 text-emerald-800"
-                  }`}
-                >
-                  {isAdmin ? "Registrar Admin" : "Active Student"}
-                </span>
+     {/* Profile Summary Header */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          {/* Top Row: Student Identity + KPI Pills + Notification Bell */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 shrink-0 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg">
+                {initials}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
-                {user.email} • B.Sc. Computer Science
-              </p>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-slate-900 truncate">
+                    {displayName}
+                  </h2>
+                  <span
+                    className={`px-2 py-0.5 text-xs font-semibold rounded whitespace-nowrap shrink-0 ${
+                      isAdmin
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {isAdmin ? "Registrar Admin" : "Active Student"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {user.email} • B.Sc. Computer Science
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100 shrink-0">
-            {!isAdmin && (
-              <>
-                <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 whitespace-nowrap">
-                  <div className="text-[11px] text-slate-500">Enrolled Credits</div>
-                  <div className="text-base font-extrabold text-indigo-700">
-                    {termCredits} / 19 Cr
-                  </div>
-                </div>
-
-                <div className="bg-indigo-50/70 px-3 py-1.5 rounded-xl border border-indigo-200 whitespace-nowrap">
-                  <div className="text-[11px] text-indigo-700 font-medium">Official GPA</div>
-                  <div className="text-base font-extrabold text-indigo-900">{officialGpa}</div>
-                </div>
-
-                <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 whitespace-nowrap">
-                  <div className="text-[11px] text-slate-500">
-                    {simScope === "TERM" ? "Simulated Term GPA" : "Simulated Cumul. GPA"}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-base font-extrabold text-emerald-700">
-                      {simulatedGpa}
-                    </span>
-                    {simDelta !== null && simDelta !== 0 && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                          simDelta > 0
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {simDelta > 0 ? `+${simDelta.toFixed(2)}` : simDelta.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               {!isAdmin && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setIsDispatchOpen(true)}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
-                  >
-                    <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
-                    Email Transcript
-                  </button>
+                  <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 whitespace-nowrap">
+                    <div className="text-[11px] text-slate-500">Enrolled Credits</div>
+                    <div className="text-base font-extrabold text-indigo-700">
+                      {termCredits} / 19 Cr
+                    </div>
+                  </div>
 
-                  <button
-                     type="button"
-                     onClick={() => setIsExamSlipOpen(true)}
-                      className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
-                  >
-                       <i className="fa-solid fa-id-card mr-1.5"></i>
-                        Exam Slip
-                  </button>
+                  <div className="bg-indigo-50/70 px-3 py-1.5 rounded-xl border border-indigo-200 whitespace-nowrap">
+                    <div className="text-[11px] text-indigo-700 font-medium">Official GPA</div>
+                    <div className="text-base font-extrabold text-indigo-900">{officialGpa}</div>
+                  </div>
 
-                  <button
-                    type="button"
-                    disabled={isDownloadingPdf}
-                    onClick={handleDownloadPdf}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
-                  >
-                    <i className="fa-solid fa-file-pdf mr-1.5"></i>
-                    {isDownloadingPdf ? "Generating PDF..." : "Download PDF"}
-                  </button>
-                  <button
-                    onClick={() => setShowTranscript((prev) => !prev)}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
-                  >
-                    <i className="fa-solid fa-file-lines mr-1.5"></i>
-                    {showTranscript ? "Course Registration" : "Official Transcript"}
-                  </button>
+                  <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 whitespace-nowrap">
+                    <div className="text-[11px] text-slate-500">
+                      {simScope === "TERM" ? "Simulated Term GPA" : "Simulated Cumul. GPA"}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-base font-extrabold text-emerald-700">
+                        {simulatedGpa}
+                      </span>
+                      {simDelta !== null && simDelta !== 0 && (
+                        <span
+                          className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                            simDelta > 0
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {simDelta > 0 ? `+${simDelta.toFixed(2)}` : simDelta.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </>
               )}
+
               <NotificationBell />
             </div>
           </div>
+
+          {/* Bottom Row: Student Quick Actions */}
+          {!isAdmin && (
+            <div className="flex flex-wrap items-center gap-2 pt-3.5 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsTuitionOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+              >
+                <i className="fa-solid fa-file-invoice-dollar mr-1.5"></i>
+                Tuition &amp; Fees
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDispatchOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+              >
+                <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
+                Email Transcript
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsExamSlipOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+              >
+                <i className="fa-solid fa-id-card mr-1.5"></i>
+                Exam Slip
+              </button>
+
+              <button
+                type="button"
+                disabled={isDownloadingPdf}
+                onClick={handleDownloadPdf}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+              >
+                <i className="fa-solid fa-file-pdf mr-1.5"></i>
+                {isDownloadingPdf ? "Generating PDF..." : "Download PDF"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowTranscript((prev) => !prev)}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+              >
+                <i className="fa-solid fa-file-lines mr-1.5"></i>
+                {showTranscript ? "Course Registration" : "Official Transcript"}
+              </button>
+            </div>
+          )}
         </div>
 
         {!isAdmin && <StudentHoldBanner />}
@@ -903,6 +919,16 @@ export default function Dashboard({ user, navigate }) {
            onClose={() => setIsExamSlipOpen(false)}
            selectedTermId={selectedTermId}
           />
+          <StudentExamAdmissionSlipModal
+            isOpen={isExamSlipOpen}
+             onClose={() => setIsExamSlipOpen(false)}
+             selectedTermId={selectedTermId}
+          />
+
+<StudentTuitionStatementModal
+  isOpen={isTuitionOpen}
+  onClose={() => setIsTuitionOpen(false)}
+/>
         </>
       )}
     </main>

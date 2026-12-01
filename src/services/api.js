@@ -992,3 +992,44 @@ export function exportMasterExamTimetableCsv(termId = null) {
     `hsis_final_exam_timetable_${today}.csv`
   );
 }// --- Master Final Exam Timetable CSV Export (v5.1) ---
+// --- Tuition Assessment, Payments & Bursar Ledger (v5.2) ---
+export function getMyTuitionStatement() {
+  return apiRequest("/tuition/me");
+}
+
+export function getStudentTuitionStatement(studentId) {
+  return apiRequest(`/tuition/students/${studentId}`);
+}
+
+export function getBursarLedger(query = "") {
+  const qs = query && query.trim() ? `?query=${encodeURIComponent(query.trim())}` : "";
+  return apiRequest(`/tuition/ledger${qs}`);
+}
+
+export function exportBursarLedgerCsv() {
+  const today = new Date().toISOString().slice(0, 10);
+  return downloadCsv(
+    "/tuition/ledger/export.csv",
+    `hsis_bursar_tuition_ledger_${today}.csv`
+  );
+}
+
+export function assessTuitionCharge(payload) {
+  return apiRequest("/tuition/charges", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recordTuitionPayment(payload) {
+  return apiRequest("/tuition/payments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function syncStudentFinancialHold(studentId) {
+  return apiRequest(`/tuition/students/${studentId}/sync-hold`, {
+    method: "POST",
+  });
+}

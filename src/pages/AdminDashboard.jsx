@@ -29,6 +29,7 @@ import SectionCapacityModal from "../components/SectionCapacityModal";
 import ExamScheduleModal from "../components/ExamScheduleModal";
 import ExamConflictMatrixPanel from "../components/ExamConflictMatrixPanel";
 import BulkCsvImportModal from "../components/BulkCsvImportModal";
+import BursarTuitionLedgerPanel from "../components/BursarTuitionLedgerPanel";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -1051,7 +1052,17 @@ export default function AdminDashboard({ user, navigate }) {
             setAnalyticsRefreshKey((k) => k + 1);
           }}
         />
+        
         <StudentHoldsManagerPanel key={holdsRefreshKey} />
+            {canAssignGrades && (
+          <BursarTuitionLedgerPanel
+               refreshTrigger={analyticsRefreshKey}
+               onLedgerChanged={() => {
+               setHoldsRefreshKey((k) => k + 1);
+              setAnalyticsRefreshKey((k) => k + 1);
+             }}
+         />
+         )}
         {isAdmin && <AdminGovernancePanel />}
         {canAssignGrades && <CurriculumManagerPanel courses={courses} />}
         {canAssignGrades && <AuditLogInspectorPanel refreshTrigger={analyticsRefreshKey} />}
