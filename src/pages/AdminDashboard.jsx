@@ -9,6 +9,8 @@ import {
   getAdminUsers,
   assignCourseInstructor,
   adminDropEnrollment,
+  exportCourseRosterCsv,
+  exportCourseUtilizationCsv,
 } from "../services/api";
 import AdminGovernancePanel from "../components/AdminGovernancePanel";
 import AdvisorApprovalQueue from "../components/AdvisorApprovalQueue";
@@ -294,6 +296,40 @@ export default function AdminDashboard({ user, navigate }) {
       setDroppingEnrollmentId(null);
     }
   };
+
+  const [isExportingUtilization, setIsExportingUtilization] = useState(false);
+const [isExportingRoster, setIsExportingRoster] = useState(false);
+
+const handleExportUtilizationCsv = async () => {
+  setIsExportingUtilization(true);
+  setFeedback(null);
+  try {
+    await exportCourseUtilizationCsv(filterTermId || null);
+  } catch (err) {
+    setFeedback({
+      type: "error",
+      text: err.message || "Failed to export course utilization CSV.",
+    });
+  } finally {
+    setIsExportingUtilization(false);
+  }
+};
+
+const handleExportRosterCsv = async () => {
+  if (!selectedCourse) return;
+  setIsExportingRoster(true);
+  setFeedback(null);
+  try {
+    await exportCourseRosterCsv(selectedCourse.id);
+  } catch (err) {
+    setFeedback({
+      type: "error",
+      text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
+    });
+  } finally {
+    setIsExportingRoster(false);
+  }
+};
 
   // --- GUARD: Staff Only ---
   if (!user || !isStaff) {
@@ -644,6 +680,18 @@ export default function AdminDashboard({ user, navigate }) {
                   >
                     <i className="fa-solid fa-rotate mr-1"></i>Refresh
                   </button>
+
+                  {canAssignGrades && (
+                 <button
+                  type="button"
+                     onClick={handleExportUtilizationCsv}
+                  disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
+                  className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+                 >
+                  <i className="fa-solid fa-file-csv mr-1"></i>
+                 {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
+                 </button>
+                 )}
                 </div>
               </div>
 
@@ -822,6 +870,15 @@ export default function AdminDashboard({ user, navigate }) {
                             setAnalyticsRefreshKey((k) => k + 1);
                           }}
                         />
+                        <button
+                          type="button"
+                          onClick={handleExportRosterCsv}
+                          disabled={isLoadingRoster || isExportingRoster || roster.length === 0}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50 transition"
+                         >
+                        <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
+                        {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
+                        </button>
                       </>
                     )}
                   </div>

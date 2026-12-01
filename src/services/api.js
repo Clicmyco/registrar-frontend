@@ -830,3 +830,43 @@ export function adminDropEnrollment(enrollmentId, reason = "") {
     method: "DELETE",
   });
 }
+// --- Registrar CSV Reporting & Data Export Engine (v4.5) ---
+async function downloadCsv(endpoint, fallbackFilename) {
+  const token = localStorage.getItem("token");
+  const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:8080/api";
+  const res = await fetch(`${baseUrl}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(errText || `Failed to export CSV (${res.status}).`);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = match ? match[1] : fallbackFilename;
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+
+export function exportTermStandingCsv(termId) {
+  return downloadCsv(`/reports/term/${termId}/standing.csv`, `term_${termId}_academic_standing.csv`);
+}
+
+export function exportCourseUtilizationCsv(termId = null) {
+  const query = termId ? `?termId=${encodeURIComponent(termId)}` : "";
+  const fallback = termId
+    ? `term_${termId}_course_utilization.csv`
+    : "all_courses_utilization.csv";
+  return downloadCsv(`/reports/courses/utilization.csv${query}`, fallback);
+}

@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import {
   previewTermAcademicStanding,
   evaluateTermAcademicStanding,
+  exportTermStandingCsv,
 } from "../services/api";
 
 const standingBadgeStyles = {
@@ -82,6 +83,24 @@ export default function AcademicStandingPanel({ terms = [], onEvaluated = null }
     }
   };
 
+  const [isExporting, setIsExporting] = useState(false);
+
+const handleExportCsv = async () => {
+  if (!selectedTermId) return;
+  setIsExporting(true);
+  setFeedback(null);
+  try {
+    await exportTermStandingCsv(selectedTermId);
+  } catch (err) {
+    setFeedback({
+      type: "error",
+      text: err.message || "Failed to export academic standing CSV.",
+    });
+  } finally {
+    setIsExporting(false);
+  }
+};
+
   const students = summary?.students || [];
   const filteredStudents = students.filter((st) => {
     if (standingFilter === "ALL") return true;
@@ -129,6 +148,15 @@ export default function AcademicStandingPanel({ terms = [], onEvaluated = null }
           >
             <i className="fa-solid fa-rotate mr-1"></i>
             {isLoading ? "Calculating..." : "Refresh Preview"}
+          </button>
+          <button
+            type="button"
+            disabled={!selectedTermId || isLoading || isCommitting || isExporting || students.length === 0}
+            onClick={handleExportCsv}
+            className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold disabled:opacity-50 transition"
+          >
+           <i className="fa-solid fa-file-csv mr-1.5"></i>
+           {isExporting ? "Exporting..." : "Export CSV"}
           </button>
 
           <button

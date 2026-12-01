@@ -4,6 +4,7 @@ import {
   getMyTeachingCourses,
   getCourseRoster,
   assignGrade,
+  exportCourseRosterCsv,
 } from "../services/api";
 import BatchGradeToolbar from "../components/BatchGradeToolbar";
 import SectionAnnouncementToolbar from "../components/SectionAnnouncementToolbar";
@@ -100,6 +101,24 @@ export default function InstructorDashboard({ user, navigate }) {
       setSavingGradeId(null);
     }
   };
+
+  const [isExportingRoster, setIsExportingRoster] = useState(false);
+
+const handleExportRosterCsv = async () => {
+  if (!selectedCourse) return;
+  setIsExportingRoster(true);
+  setFeedback(null);
+  try {
+    await exportCourseRosterCsv(selectedCourse.id);
+  } catch (err) {
+    setFeedback({
+      type: "error",
+      text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
+    });
+  } finally {
+    setIsExportingRoster(false);
+  }
+};
 
   if (!user || !canAccess) {
     return (
@@ -306,6 +325,16 @@ export default function InstructorDashboard({ user, navigate }) {
                       course={selectedCourse}
                       onGradesUpdated={() => handleSelectCourse(selectedCourse)}
                     />
+
+                    <button
+                       type="button"
+                       onClick={handleExportRosterCsv}
+                       disabled={isLoadingRoster || isExportingRoster || roster.length === 0}
+                       className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50 transition"
+                    >
+                        <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
+                     {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
+                  </button>
                   </div>
                 </div>
 
