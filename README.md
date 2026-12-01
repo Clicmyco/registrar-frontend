@@ -1,16 +1,42 @@
-# React + Vite
+# HSIS University Registrar Portal — Frontend (`registrar-portal`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React and Tailwind CSS web application providing role-tailored workspaces for Students, Advisors, Instructors, Registrars, and System Administrators.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack
 
-## React Compiler
+- **Framework:** React 18 (JSX), Vite
+- **Styling & Icons:** Tailwind CSS, Font Awesome
+- **Production Serving:** Multi-stage Docker build served via Nginx with `/api` reverse proxy to `registrar-backend`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Portal Workspaces
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- **Student Academic Portal (`Dashboard.jsx`):**
+  - Live semester course catalog with prerequisite badges, seat availability, waitlist positions, and add/drop deadline locks.
+  - Interactive **GPA Simulator** (Term & Cumulative scope with preset scenarios) and **Credit Standing Meter**.
+  - **Weekly Class Timetable**, **Degree Audit & Graduation Petition** tracker, **Course Override Petitions**, and **Hold Clearance Requests**.
+  - **Official Transcript** viewer, one-click PDF download, SMTP email dispatch modal, **Final Exam Admission Slip**, and **Tuition & Fees Statement**.
+- **Registrar, Advisor & Admin Console (`AdminDashboard.jsx`):**
+  - Real-time **Registrar Analytics** KPIs and utilization CSV exports.
+  - **Course Catalog & Section Manager** with bulk CSV import wizard, instructor assignment, weighted gradebook modal, batch grading toolbar, and final exam scheduler.
+  - **Final Exam Conflict & Hall Occupancy Matrix** with master timetable CSV export.
+  - **Advisor Approval Queue**, **Hold Clearance & Override Petition Review**, **Academic Standing Evaluator**, and **Graduation Conferral Review**.
+  - **Bursar Tuition Ledger** with student account management, payment receipt issuance, fee/waiver posting, and automated `FINANCIAL` hold synchronization.
+  - **System Audit Log Inspector** with category, actor, date-range, and keyword filtering plus RFC-4180 CSV export.
+- **Faculty Portal (`InstructorDashboard.jsx`):**
+  - Assigned teaching schedule, live class rosters, weighted gradebook scoring, and printable **Exam Proctor Sign-In Sheets**.
+- **Public Verification Portal:**
+  - Instant verification of official transcript codes (`HSIS-YYYY-XXXXXXXX`) without authentication.
+
+---
+
+## Quick Start
+
+### Local Development
+```powershell
+copy .env.example .env
+npm install
+npm run dev
