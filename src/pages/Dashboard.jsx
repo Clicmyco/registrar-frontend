@@ -20,6 +20,8 @@ import RegistrationWaitlistTracker from "../components/RegistrationWaitlistTrack
 import CourseOverridePanel from "../components/CourseOverridePanel";
 import TranscriptDispatchModal from "../components/TranscriptDispatchModal";
 import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
+//import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
+import StudentExamAdmissionSlipModal from "../components/StudentExamAdmissionSlipModal";
 
 const gradePointsMap = {
   A: 4.0,
@@ -55,6 +57,7 @@ export default function Dashboard({ user, navigate }) {
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isDispatchOpen, setIsDispatchOpen] = useState(false);
+  const [isExamSlipOpen, setIsExamSlipOpen] = useState(false);
   const [gradeBreakdownCourse, setGradeBreakdownCourse] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
@@ -381,6 +384,15 @@ export default function Dashboard({ user, navigate }) {
                   >
                     <i className="fa-solid fa-envelope-circle-check mr-1.5"></i>
                     Email Transcript
+                  </button>
+
+                  <button
+                     type="button"
+                     onClick={() => setIsExamSlipOpen(true)}
+                      className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+                  >
+                       <i className="fa-solid fa-id-card mr-1.5"></i>
+                        Exam Slip
                   </button>
 
                   <button
@@ -885,6 +897,11 @@ export default function Dashboard({ user, navigate }) {
             courseCode={gradeBreakdownCourse?.courseCode}
             courseTitle={gradeBreakdownCourse?.courseTitle}
             onClose={() => setGradeBreakdownCourse(null)}
+          />
+          <StudentExamAdmissionSlipModal
+           isOpen={isExamSlipOpen}
+           onClose={() => setIsExamSlipOpen(false)}
+           selectedTermId={selectedTermId}
           />
         </>
       )}

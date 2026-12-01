@@ -870,3 +870,28 @@ export function exportCourseUtilizationCsv(termId = null) {
     : "all_courses_utilization.csv";
   return downloadCsv(`/reports/courses/utilization.csv${query}`, fallback);
 }
+// --- Final Exam Schedule, Conflict Matrix & Admission Slip (v4.6) ---
+export function updateCourseExamSchedule(
+  courseId,
+  { examDate = null, examStartTime = null, examEndTime = null, examRoom = null }
+) {
+  return apiRequest(`/courses/${courseId}/exam-schedule`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      examDate: examDate || null,
+      examStartTime: examStartTime || null,
+      examEndTime: examEndTime || null,
+      examRoom: examRoom || null,
+    }),
+  });
+}
+
+export function getExamConflictMatrix(termId = null) {
+  const query = termId ? `?termId=${encodeURIComponent(termId)}` : "";
+  return apiRequest(`/exams/conflicts${query}`);
+}
+
+export function getMyExamSchedule(termId = null) {
+  const query = termId ? `?termId=${encodeURIComponent(termId)}` : "";
+  return apiRequest(`/exams/my-schedule${query}`);
+}

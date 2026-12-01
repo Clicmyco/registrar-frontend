@@ -26,6 +26,8 @@ import GraduationReviewPanel from "../components/GraduationReviewPanel";
 import CourseGradebookModal from "../components/CourseGradebookModal";
 import AcademicStandingPanel from "../components/AcademicStandingPanel";
 import SectionCapacityModal from "../components/SectionCapacityModal";
+import ExamScheduleModal from "../components/ExamScheduleModal";
+import ExamConflictMatrixPanel from "../components/ExamConflictMatrixPanel";
 
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
@@ -56,6 +58,9 @@ export default function AdminDashboard({ user, navigate }) {
   const [editingSectionCourse, setEditingSectionCourse] = useState(null);
   const [savingGradeId, setSavingGradeId] = useState(null);
   const [droppingEnrollmentId, setDroppingEnrollmentId] = useState(null);
+  const [examScheduleCourse, setExamScheduleCourse] = useState(null);
+  const [isExportingUtilization, setIsExportingUtilization] = useState(false);
+  const [isExportingRoster, setIsExportingRoster] = useState(false);
 
   const toggleDay = (day) => {
     setSelectedDays((prev) =>
@@ -201,9 +206,10 @@ export default function AdminDashboard({ user, navigate }) {
       setAnalyticsRefreshKey((k) => k + 1);
       setFeedback({
         type: "success",
-        text: updated.instructorName || updated.instructorEmail
-          ? `Assigned ${updated.instructorName || updated.instructorEmail} to ${course.courseCode}.`
-          : `Unassigned instructor from ${course.courseCode}.`,
+        text:
+          updated.instructorName || updated.instructorEmail
+            ? `Assigned ${updated.instructorName || updated.instructorEmail} to ${course.courseCode}.`
+            : `Unassigned instructor from ${course.courseCode}.`,
       });
     } catch (err) {
       setFeedback({
@@ -283,10 +289,7 @@ export default function AdminDashboard({ user, navigate }) {
           res?.message ||
           `Dropped ${studentLabel} from ${selectedCourse.courseCode}.`,
       });
-      await Promise.all([
-        handleInspectRoster(selectedCourse),
-        loadCourses(),
-      ]);
+      await Promise.all([handleInspectRoster(selectedCourse), loadCourses()]);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -297,39 +300,36 @@ export default function AdminDashboard({ user, navigate }) {
     }
   };
 
-  const [isExportingUtilization, setIsExportingUtilization] = useState(false);
-const [isExportingRoster, setIsExportingRoster] = useState(false);
+  const handleExportUtilizationCsv = async () => {
+    setIsExportingUtilization(true);
+    setFeedback(null);
+    try {
+      await exportCourseUtilizationCsv(filterTermId || null);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "Failed to export course utilization CSV.",
+      });
+    } finally {
+      setIsExportingUtilization(false);
+    }
+  };
 
-const handleExportUtilizationCsv = async () => {
-  setIsExportingUtilization(true);
-  setFeedback(null);
-  try {
-    await exportCourseUtilizationCsv(filterTermId || null);
-  } catch (err) {
-    setFeedback({
-      type: "error",
-      text: err.message || "Failed to export course utilization CSV.",
-    });
-  } finally {
-    setIsExportingUtilization(false);
-  }
-};
-
-const handleExportRosterCsv = async () => {
-  if (!selectedCourse) return;
-  setIsExportingRoster(true);
-  setFeedback(null);
-  try {
-    await exportCourseRosterCsv(selectedCourse.id);
-  } catch (err) {
-    setFeedback({
-      type: "error",
-      text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
-    });
-  } finally {
-    setIsExportingRoster(false);
-  }
-};
+  const handleExportRosterCsv = async () => {
+    if (!selectedCourse) return;
+    setIsExportingRoster(true);
+    setFeedback(null);
+    try {
+      await exportCourseRosterCsv(selectedCourse.id);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || `Failed to export roster CSV for ${selectedCourse.courseCode}.`,
+      });
+    } finally {
+      setIsExportingRoster(false);
+    }
+  };
 
   // --- GUARD: Staff Only ---
   if (!user || !isStaff) {
@@ -364,7 +364,6 @@ const handleExportRosterCsv = async () => {
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
-
         {/* Staff Summary Header */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -433,7 +432,6 @@ const handleExportRosterCsv = async () => {
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
           {/* LEFT COLUMN: Create New Course Form (4 Columns) */}
           {isAdmin && (
             <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
@@ -649,7 +647,6 @@ const handleExportRosterCsv = async () => {
 
           {/* RIGHT COLUMN: Course Catalog & Roster Inspector */}
           <div className={`${isAdmin ? "lg:col-span-8" : "lg:col-span-12"} space-y-6`}>
-
             {/* Course Catalog Table */}
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -682,16 +679,16 @@ const handleExportRosterCsv = async () => {
                   </button>
 
                   {canAssignGrades && (
-                 <button
-                  type="button"
-                     onClick={handleExportUtilizationCsv}
-                  disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
-                  className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
-                 >
-                  <i className="fa-solid fa-file-csv mr-1"></i>
-                 {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
-                 </button>
-                 )}
+                    <button
+                      type="button"
+                      onClick={handleExportUtilizationCsv}
+                      disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
+                      className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+                    >
+                      <i className="fa-solid fa-file-csv mr-1"></i>
+                      {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -746,6 +743,13 @@ const handleExportRosterCsv = async () => {
                                 {course.prerequisiteCourseCode && (
                                   <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
                                     Prereq: {course.prerequisiteCourseCode}
+                                  </span>
+                                )}
+                                {course.examDate && course.examStartTime && course.examEndTime && (
+                                  <span className="inline-block px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                                    <i className="fa-solid fa-calendar-check mr-1"></i>
+                                    Exam: {course.examDate} ({course.examStartTime.slice(0, 5)}–{course.examEndTime.slice(0, 5)})
+                                    {course.examRoom ? ` • ${course.examRoom}` : ""}
                                   </span>
                                 )}
                               </div>
@@ -813,6 +817,15 @@ const handleExportRosterCsv = async () => {
                                       <i className="fa-solid fa-calculator mr-1"></i>
                                       Gradebook
                                     </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setExamScheduleCourse(course)}
+                                      className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold transition"
+                                      title="Assign or edit final exam date, time, and hall"
+                                    >
+                                      <i className="fa-solid fa-calendar-check mr-1"></i>
+                                      Exam
+                                    </button>
                                   </>
                                 )}
                                 <button
@@ -875,9 +888,9 @@ const handleExportRosterCsv = async () => {
                           onClick={handleExportRosterCsv}
                           disabled={isLoadingRoster || isExportingRoster || roster.length === 0}
                           className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50 transition"
-                         >
-                        <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
-                        {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
+                        >
+                          <i className="fa-solid fa-file-csv mr-1.5 text-emerald-700"></i>
+                          {isExportingRoster ? "Exporting..." : "Export Roster CSV"}
                         </button>
                       </>
                     )}
@@ -987,7 +1000,6 @@ const handleExportRosterCsv = async () => {
                 )}
               </div>
             )}
-
           </div>
         </div>
 
@@ -1001,6 +1013,15 @@ const handleExportRosterCsv = async () => {
             }}
           />
         )}
+
+        <ExamConflictMatrixPanel
+          selectedTermId={filterTermId}
+          courses={courses}
+          refreshTrigger={analyticsRefreshKey}
+          canEdit={canAssignGrades}
+          onEditExam={(course) => setExamScheduleCourse(course)}
+        />
+
         <AdvisorApprovalQueue onDecision={loadCourses} />
         <HoldClearanceReviewPanel
           onResolved={() => {
@@ -1058,6 +1079,26 @@ const handleExportRosterCsv = async () => {
               res?.promotedCount > 0 && Array.isArray(res.promotedStudentEmails)
                 ? `${res.message} (${res.promotedStudentEmails.join(", ")})`
                 : res?.message || "Section updated.",
+          });
+        }}
+      />
+
+      <ExamScheduleModal
+        isOpen={Boolean(examScheduleCourse)}
+        course={examScheduleCourse}
+        onClose={() => setExamScheduleCourse(null)}
+        onUpdated={(updatedCourse, wasCleared) => {
+          if (updatedCourse) {
+            setCourses((prev) =>
+              prev.map((c) => (c.id === updatedCourse.id ? updatedCourse : c))
+            );
+          }
+          setAnalyticsRefreshKey((k) => k + 1);
+          setFeedback({
+            type: "success",
+            text: wasCleared
+              ? `Cleared final exam schedule for ${updatedCourse.courseCode}.`
+              : `Scheduled final exam for ${updatedCourse.courseCode} on ${updatedCourse.examDate}.`,
           });
         }}
       />
