@@ -543,6 +543,7 @@ export function getAuditLogs(category = "ALL", query = "") {
   if (query && query.trim()) params.set("query", query.trim());
   const qs = params.toString() ? `?${params.toString()}` : "";
   return authJsonRequest(`/admin/audit-logs${qs}`, { method: "GET" });
+  
 }
 // --- Instructor Section Announcements (v3.1) ---
 export function sendSectionAnnouncement(courseId, payload) {
@@ -949,4 +950,36 @@ export function importCoursesCsv(file, dryRun = true) {
 
 export function importStudentsCsv(file, dryRun = true) {
   return uploadBulkCsv("/import/students", file, dryRun);
+}
+// --- System Audit Log Inspector & Compliance CSV Export (v5.0) ---
+function buildAuditLogParams(
+  category = "ALL",
+  query = "",
+  { actorEmail = "", fromDate = "", toDate = "" } = {}
+) {
+  const params = new URLSearchParams();
+  if (category && category !== "ALL") params.set("category", category);
+  if (query && query.trim()) params.set("query", query.trim());
+  if (actorEmail && actorEmail.trim()) params.set("actorEmail", actorEmail.trim());
+  if (fromDate) params.set("fromDate", fromDate);
+  if (toDate) params.set("toDate", toDate);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+
+
+export function exportAuditLogsCsv({
+  category = "ALL",
+  query = "",
+  actorEmail = "",
+  fromDate = "",
+  toDate = "",
+} = {}) {
+  const qs = buildAuditLogParams(category, query, { actorEmail, fromDate, toDate });
+  const today = new Date().toISOString().slice(0, 10);
+  return downloadCsv(
+    `/admin/audit-logs/export.csv${qs}`,
+    `hsis_audit_logs_${today}.csv`
+  );
 }

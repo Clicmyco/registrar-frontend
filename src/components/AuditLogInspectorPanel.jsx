@@ -1,6 +1,6 @@
 // src/components/AuditLogInspectorPanel.jsx
 import { useState, useEffect } from "react";
-import { getAuditLogs } from "../services/api";
+import { getAuditLogs, exportAuditLogsCsv } from "../services/api";
 
 const CATEGORIES = [
   { id: "ALL", label: "All Events" },
@@ -8,6 +8,8 @@ const CATEGORIES = [
   { id: "GRADE", label: "Grades & Batch" },
   { id: "ENROLLMENT", label: "Enrollments" },
   { id: "COURSE", label: "Courses & Terms" },
+  { id: "EXAM", label: "Exams & Proctors" },
+  { id: "IMPORT", label: "Bulk Imports" },
   { id: "USER", label: "Users & Security" },
 ];
 
@@ -21,6 +23,12 @@ function getActionBadgeStyle(action = "") {
   }
   if (upper.includes("GRADE") || upper.includes("BATCH")) {
     return "bg-indigo-50 text-indigo-700 border-indigo-200";
+  }
+  if (upper.includes("EXAM") || upper.includes("PROCTOR")) {
+    return "bg-teal-50 text-teal-800 border-teal-200";
+  }
+  if (upper.includes("IMPORT")) {
+    return "bg-amber-50 text-amber-800 border-amber-200";
   }
   if (upper.includes("ROLE") || upper.includes("USER") || upper.includes("PASSWORD") || upper.includes("PROFILE")) {
     return "bg-sky-50 text-sky-700 border-sky-200";
@@ -50,24 +58,41 @@ export default function AuditLogInspectorPanel({ refreshTrigger = 0 }) {
   const [category, setCategory] = useState("ALL");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [actorInput, setActorInput] = useState("");
+  const [debouncedActor, setDebouncedActor] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
   const [isLoading, setIsLoading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState("");
   const [manualRefresh, setManualRefresh] = useState(0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(searchInput);
+      setDebouncedActor(actorInput);
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, actorInput]);
 
   useEffect(() => {
+    if (fromDate && toDate && fromDate > toDate) {
+      setError("From date cannot be after To date.");
+      setLogs([]);
+      return;
+    }
+
     let cancelled = false;
     const fetchLogs = async () => {
       setIsLoading(true);
       setError("");
       try {
-        const data = await getAuditLogs(category, debouncedQuery);
+        const data = await getAuditLogs(category, debouncedQuery, {
+          actorEmail: debouncedActor,
+          fromDate,
+          toDate,
+        });
         if (!cancelled) {
           setLogs(Array.isArray(data) ? data : []);
         }
@@ -86,7 +111,45 @@ export default function AuditLogInspectorPanel({ refreshTrigger = 0 }) {
     return () => {
       cancelled = true;
     };
-  }, [category, debouncedQuery, refreshTrigger, manualRefresh]);
+  }, [category, debouncedQuery, debouncedActor, fromDate, toDate, refreshTrigger, manualRefresh]);
+
+  const hasActiveFilters = Boolean(
+    category !== "ALL" || searchInput.trim() || actorInput.trim() || fromDate || toDate
+  );
+
+  const handleResetFilters = () => {
+    setCategory("ALL");
+    setSearchInput("");
+    setDebouncedQuery("");
+    setActorInput("");
+    setDebouncedActor("");
+    setFromDate("");
+    setToDate("");
+    setError("");
+  };
+
+  const handleExportCsv = async () => {
+    if (fromDate && toDate && fromDate > toDate) {
+      setError("From date cannot be after To date.");
+      return;
+    }
+    setIsExporting(true);
+    setError("");
+    try {
+      await exportAuditLogsCsv({
+        category,
+        query: debouncedQuery,
+        actorEmail: debouncedActor,
+        fromDate,
+        toDate,
+      });
+      setManualRefresh((n) => n + 1);
+    } catch (err) {
+      setError(err.message || "Failed to export compliance audit CSV.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
@@ -106,59 +169,121 @@ export default function AuditLogInspectorPanel({ refreshTrigger = 0 }) {
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Immutable compliance trail of registrar holds, grade submissions, enrollments &amp; account changes
+              Immutable compliance trail of holds, grades, exams, bulk imports &amp; account changes
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={isLoading}
-          onClick={() => setManualRefresh((n) => n + 1)}
-          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 transition"
-        >
-          <i className="fa-solid fa-rotate mr-1"></i>
-          {isLoading ? "Loading..." : "Refresh"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition"
+            >
+              Reset Filters
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => setManualRefresh((n) => n + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 transition"
+          >
+            <i className="fa-solid fa-rotate mr-1"></i>
+            {isLoading ? "Loading..." : "Refresh"}
+          </button>
+          <button
+            type="button"
+            disabled={isLoading || isExporting || logs.length === 0}
+            onClick={handleExportCsv}
+            className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+          >
+            <i className="fa-solid fa-file-csv mr-1"></i>
+            {isExporting ? "Exporting..." : "Export CSV"}
+          </button>
+        </div>
       </div>
 
-      {/* Category Filter Pills & Search Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {CATEGORIES.map((cat) => {
-            const active = category === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                  active
-                    ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
+      {/* Category Filter Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {CATEGORIES.map((cat) => {
+          const active = category === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setCategory(cat.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                active
+                  ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              {cat.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Compliance Filter Bar: Actor Email, Date Range & Keyword Search */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div className="lg:col-span-4 relative">
+          <i className="fa-solid fa-user-check text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input
+            type="text"
+            value={actorInput}
+            onChange={(e) => setActorInput(e.target.value)}
+            placeholder="Filter by actor email..."
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          {actorInput && (
+            <button
+              type="button"
+              onClick={() => setActorInput("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold"
+              title="Clear actor filter"
+            >
+              ✕
+            </button>
+          )}
         </div>
 
-        <div className="relative w-full lg:w-72">
+        <div className="lg:col-span-2 flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500 shrink-0">From</span>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+
+        <div className="lg:col-span-2 flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500 shrink-0">To</span>
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+
+        <div className="lg:col-span-4 relative">
           <i className="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search actor, action, or details..."
-            className="w-full pl-8 pr-8 py-1.5 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Search action, entity, or details..."
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
           {searchInput && (
             <button
               type="button"
               onClick={() => setSearchInput("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold"
-              title="Clear search"
+              title="Clear keyword search"
             >
               ✕
             </button>
