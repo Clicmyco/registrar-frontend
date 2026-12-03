@@ -31,6 +31,14 @@ import ExamConflictMatrixPanel from "../components/ExamConflictMatrixPanel";
 import BulkCsvImportModal from "../components/BulkCsvImportModal";
 import BursarTuitionLedgerPanel from "../components/BursarTuitionLedgerPanel";
 
+const PROGRAM_OPTIONS = [
+  { key: "UG-SE", level: "UG", dept: "SE", label: "UG • Software Engineering (SE)" },
+  { key: "UG-CS", level: "UG", dept: "CS", label: "UG • Computer Science (CS)" },
+  { key: "PG-CYS", level: "PG", dept: "CYS", label: "PG • Cyber Security (CYS)" },
+  { key: "PG-IS", level: "PG", dept: "IS", label: "PG • Information Systems (IS)" },
+  { key: "PG-CS", level: "PG", dept: "CS", label: "PG • Computer Science (CS)" },
+];
+
 export default function AdminDashboard({ user, navigate }) {
   const [courses, setCourses] = useState([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(false);
@@ -46,11 +54,19 @@ export default function AdminDashboard({ user, navigate }) {
   const [prerequisiteCourseId, setPrerequisiteCourseId] = useState("");
   const [instructorId, setInstructorId] = useState("");
   const [instructors, setInstructors] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
   const [assigningInstructorCourseId, setAssigningInstructorCourseId] = useState(null);
 
+  // Program / Department & Cascading Batch State
+  const [courseProgramKey, setCourseProgramKey] = useState("UG-SE");
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState("");
+  const [targetBatch, setTargetBatch] = useState("");
+
+  // Catalog Cascading Filters
   const [filterTermId, setFilterTermId] = useState("");
+  const [filterDept, setFilterDept] = useState("ALL");
+  const [filterBatch, setFilterBatch] = useState("ALL");
 
   const [selectedDays, setSelectedDays] = useState([]);
   const [startTime, setStartTime] = useState("");
@@ -71,10 +87,12 @@ export default function AdminDashboard({ user, navigate }) {
     );
   };
 
-  // Roster Inspector State
+  // Roster Inspector State + Cascading Student Filters
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [roster, setRoster] = useState([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState(false);
+  const [rosterDeptFilter, setRosterDeptFilter] = useState("ALL");
+  const [rosterBatchFilter, setRosterBatchFilter] = useState("ALL");
   const GRADE_OPTIONS = ["", "A", "A-", "B+", "B", "C+", "C", "D", "F"];
 
   // Feedback Banner
@@ -92,13 +110,26 @@ export default function AdminDashboard({ user, navigate }) {
     ? "Academic Registrar"
     : "Academic Advisor";
 
+  const getProgramKeyFromBatchOrMeta = (level, dept, batch) => {
+    if (level && dept) {
+      return `${level.toUpperCase()}-${dept.toUpperCase()}`;
+    }
+    if (batch) {
+      const parts = batch.trim().toUpperCase().split("-");
+      if (parts.length >= 2 && (parts[0] === "UG" || parts[0] === "PG")) {
+        return `${parts[0]}-${parts[1]}`;
+      }
+    }
+    return "";
+  };
+
   const loadCourses = async (selectedFilter = filterTermId) => {
     setIsLoadingCourses(true);
     try {
       const [catalog, termList, usersList] = await Promise.all([
         getAllCourses(selectedFilter || null),
         getAllTerms().catch(() => []),
-        canAssignGrades ? getAdminUsers().catch(() => []) : Promise.resolve([]),
+        isStaff ? getAdminUsers().catch(() => []) : Promise.resolve([]),
       ]);
       setCourses(catalog);
       const safeTerms = Array.isArray(termList) ? termList : [];
@@ -109,6 +140,7 @@ export default function AdminDashboard({ user, navigate }) {
       }
 
       const safeUsers = Array.isArray(usersList) ? usersList : [];
+      setAllUsers(safeUsers);
       setInstructors(
         safeUsers.filter((u) => u.active && u.roles?.includes("ROLE_INSTRUCTOR"))
       );
@@ -156,6 +188,8 @@ export default function AdminDashboard({ user, navigate }) {
       return;
     }
 
+    const selectedProgram = PROGRAM_OPTIONS.find((p) => p.key === courseProgramKey);
+
     setIsSubmitting(true);
     try {
       const normalizedCode = courseCode.trim().toUpperCase();
@@ -167,6 +201,9 @@ export default function AdminDashboard({ user, navigate }) {
         prerequisiteCourseId: prerequisiteCourseId ? Number(prerequisiteCourseId) : null,
         termId: termId ? Number(termId) : null,
         instructorId: instructorId ? Number(instructorId) : null,
+        degreeLevel: selectedProgram ? selectedProgram.level : null,
+        departmentCode: selectedProgram ? selectedProgram.dept : null,
+        targetBatch: targetBatch.trim().toUpperCase() || null,
         meetingDays: selectedDays.length > 0 ? selectedDays.join(",") : null,
         startTime: startTime || null,
         endTime: endTime || null,
@@ -184,6 +221,7 @@ export default function AdminDashboard({ user, navigate }) {
       setMaxCapacity("30");
       setPrerequisiteCourseId("");
       setInstructorId("");
+      setTargetBatch("");
       setSelectedDays([]);
       setStartTime("");
       setEndTime("");
@@ -227,6 +265,8 @@ export default function AdminDashboard({ user, navigate }) {
   const handleInspectRoster = async (course) => {
     setSelectedCourse(course);
     setRoster([]);
+    setRosterDeptFilter("ALL");
+    setRosterBatchFilter("ALL");
     setIsLoadingRoster(true);
     setFeedback(null);
 
@@ -364,6 +404,97 @@ export default function AdminDashboard({ user, navigate }) {
       ? (nameParts[0][0] + nameParts[nameParts.length - 1][0]).toUpperCase()
       : displayName.slice(0, 2).toUpperCase();
 
+  // Publish Form: Department-scoped batches & instructors
+  const currentYear = new Date().getFullYear();
+  const knownStudentBatches = Array.from(
+    new Set([
+      ...allUsers.map((u) => u.batch).filter(Boolean),
+      ...courses.map((c) => c.targetBatch).filter(Boolean),
+    ])
+  ).sort();
+
+  const publishBatchSuggestions = courseProgramKey
+    ? Array.from(
+        new Set([
+          `${courseProgramKey}-${currentYear}-A`,
+          `${courseProgramKey}-${currentYear}-B`,
+          ...(courseProgramKey.startsWith("PG-")
+            ? [`${courseProgramKey}-ELECTIVE`, "PG-ALL"]
+            : []),
+          ...knownStudentBatches.filter((b) => b.startsWith(`${courseProgramKey}-`)),
+        ])
+      )
+    : knownStudentBatches;
+
+  const publishScopedInstructors = courseProgramKey
+    ? instructors.filter((inst) => {
+        const instKey = getProgramKeyFromBatchOrMeta(
+          inst.degreeLevel,
+          inst.departmentCode,
+          inst.batch
+        );
+        return !instKey || instKey === courseProgramKey;
+      })
+    : instructors;
+
+  // Catalog Cascading Filters (Department -> Batches in that Department)
+  const deptFilteredCourses = courses.filter((c) => {
+    const progKey = getProgramKeyFromBatchOrMeta(
+      c.degreeLevel,
+      c.departmentCode,
+      c.targetBatch
+    );
+    if (filterDept === "ALL") return true;
+    return progKey === filterDept;
+  });
+
+  const catalogCascadingBatches = Array.from(
+    new Set(deptFilteredCourses.map((c) => c.targetBatch).filter(Boolean))
+  ).sort();
+
+  const visibleCatalogCourses = deptFilteredCourses.filter((c) => {
+    if (filterBatch === "ALL") return true;
+    if (filterBatch === "UNBATCHED") return !c.targetBatch;
+    return c.targetBatch === filterBatch;
+  });
+
+  // Roster Enrichment + Cascading Student Filters (Department -> Batches)
+  const userByEmail = new Map(
+    allUsers.map((u) => [String(u.email || "").toLowerCase(), u])
+  );
+
+  const enrichedRoster = roster.map((entry) => {
+    const emailKey = String(entry.studentEmail || entry.email || "").toLowerCase();
+    const matchedUser = userByEmail.get(emailKey);
+    const batch = matchedUser?.batch || "";
+    const progKey = getProgramKeyFromBatchOrMeta(
+      matchedUser?.degreeLevel,
+      matchedUser?.departmentCode,
+      batch
+    );
+    return {
+      ...entry,
+      resolvedName: matchedUser?.fullName || entry.studentName || entry.fullName || "—",
+      resolvedBatch: batch,
+      resolvedProgKey: progKey,
+    };
+  });
+
+  const rosterDeptScoped = enrichedRoster.filter((r) => {
+    if (rosterDeptFilter === "ALL") return true;
+    return r.resolvedProgKey === rosterDeptFilter;
+  });
+
+  const rosterCascadingBatches = Array.from(
+    new Set(rosterDeptScoped.map((r) => r.resolvedBatch).filter(Boolean))
+  ).sort();
+
+  const visibleRoster = rosterDeptScoped.filter((r) => {
+    if (rosterBatchFilter === "ALL") return true;
+    if (rosterBatchFilter === "INDIVIDUAL") return !r.resolvedBatch;
+    return r.resolvedBatch === rosterBatchFilter;
+  });
+
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
@@ -441,11 +572,53 @@ export default function AdminDashboard({ user, navigate }) {
               <div>
                 <h3 className="text-base font-bold text-slate-900">Publish New Course</h3>
                 <p className="text-xs text-slate-500">
-                  Add a course directly to the PostgreSQL catalog
+                  Publish a course to a department cohort batch or open it for department Add / Drop
                 </p>
               </div>
 
               <form onSubmit={handleCreateCourse} className="space-y-4">
+                <div>
+                  <label htmlFor="courseProgramKey" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Department &amp; Track <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    id="courseProgramKey"
+                    value={courseProgramKey}
+                    onChange={(e) => {
+                      setCourseProgramKey(e.target.value);
+                      setTargetBatch("");
+                      setInstructorId("");
+                    }}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {PROGRAM_OPTIONS.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                    <option value="">General / Cross-Department</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="targetBatch" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Target Cohort Batch
+                  </label>
+                  <select
+                    id="targetBatch"
+                    value={targetBatch}
+                    onChange={(e) => setTargetBatch(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">Department Add / Drop (All Dept Students)</option>
+                    {publishBatchSuggestions.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <label htmlFor="courseCode" className="block text-xs font-semibold text-slate-700 mb-1">
                     Course Code <span className="text-rose-500">*</span>
@@ -455,7 +628,7 @@ export default function AdminDashboard({ user, navigate }) {
                     type="text"
                     value={courseCode}
                     onChange={(e) => setCourseCode(e.target.value)}
-                    placeholder="e.g. CS301"
+                    placeholder="e.g. SE301"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -469,42 +642,66 @@ export default function AdminDashboard({ user, navigate }) {
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Operating Systems"
+                    placeholder="e.g. Software Architecture"
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="credits" className="block text-xs font-semibold text-slate-700 mb-1">
+                      Credit Hours <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      id="credits"
+                      value={credits}
+                      onChange={(e) => setCredits(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      {[1, 2, 3, 4, 5].map((cr) => (
+                        <option key={cr} value={cr}>
+                          {cr} Cr.
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="maxCapacity" className="block text-xs font-semibold text-slate-700 mb-1">
+                      Seat Capacity <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="maxCapacity"
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={maxCapacity}
+                      onChange={(e) => setMaxCapacity(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label htmlFor="credits" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Credit Hours <span className="text-rose-500">*</span>
+                  <label htmlFor="instructorId" className="block text-xs font-semibold text-slate-700 mb-1">
+                    Assigned Instructor{" "}
+                    <span className="text-slate-400 font-normal">
+                      ({courseProgramKey || "All Depts"})
+                    </span>
                   </label>
                   <select
-                    id="credits"
-                    value={credits}
-                    onChange={(e) => setCredits(e.target.value)}
+                    id="instructorId"
+                    value={instructorId}
+                    onChange={(e) => setInstructorId(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    {[1, 2, 3, 4, 5].map((cr) => (
-                      <option key={cr} value={cr}>
-                        {cr} Credit {cr === 1 ? "Hour" : "Hours"}
+                    <option value="">Unassigned (TBA)</option>
+                    {publishScopedInstructors.map((inst) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.fullName || inst.email}
                       </option>
                     ))}
                   </select>
-                </div>
-
-                <div>
-                  <label htmlFor="maxCapacity" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Seat Capacity <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="maxCapacity"
-                    type="number"
-                    min="1"
-                    max="500"
-                    value={maxCapacity}
-                    onChange={(e) => setMaxCapacity(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
                 </div>
 
                 <div>
@@ -521,25 +718,6 @@ export default function AdminDashboard({ user, navigate }) {
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.courseCode} — {c.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="instructorId" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Assigned Instructor <span className="text-slate-400 font-normal">(Optional)</span>
-                  </label>
-                  <select
-                    id="instructorId"
-                    value={instructorId}
-                    onChange={(e) => setInstructorId(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">Unassigned (TBA)</option>
-                    {instructors.map((inst) => (
-                      <option key={inst.id} value={inst.id}>
-                        {inst.fullName || inst.email} ({inst.email})
                       </option>
                     ))}
                   </select>
@@ -652,15 +830,52 @@ export default function AdminDashboard({ user, navigate }) {
           <div className={`${isAdmin ? "lg:col-span-8" : "lg:col-span-12"} space-y-6`}>
             {/* Course Catalog Table */}
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Active Course Catalog</h3>
-                  <p className="text-xs text-slate-500">
-                    Click &ldquo;View Roster&rdquo; to inspect enrolled students or &ldquo;Gradebook&rdquo; for weighted scoring
-                  </p>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      Active Course Catalog ({visibleCatalogCourses.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Filter courses by term, department, and cohort batch
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => loadCourses()}
+                      disabled={isLoadingCourses}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition"
+                    >
+                      <i className="fa-solid fa-rotate mr-1"></i>Refresh
+                    </button>
+
+                    {canAssignGrades && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setIsBulkImportOpen(true)}
+                          className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition"
+                        >
+                          <i className="fa-solid fa-file-import mr-1"></i>
+                          Bulk CSV Import
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportUtilizationCsv}
+                          disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
+                          className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
+                        >
+                          <i className="fa-solid fa-file-csv mr-1"></i>
+                          {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                {/* Cascading Term -> Department -> Batch Filter Bar */}
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                   <select
                     value={filterTermId}
                     onChange={(e) => handleTermFilterChange(e.target.value)}
@@ -673,42 +888,46 @@ export default function AdminDashboard({ user, navigate }) {
                       </option>
                     ))}
                   </select>
-                  <button
-                    onClick={() => loadCourses()}
-                    disabled={isLoadingCourses}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition"
-                  >
-                    <i className="fa-solid fa-rotate mr-1"></i>Refresh
-                  </button>
 
-{canAssignGrades && (
-  <>
-    <button
-      type="button"
-      onClick={() => setIsBulkImportOpen(true)}
-      className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition"
-    >
-      <i className="fa-solid fa-file-import mr-1"></i>
-      Bulk CSV Import
-    </button>
-    <button
-      type="button"
-      onClick={handleExportUtilizationCsv}
-      disabled={isLoadingCourses || isExportingUtilization || courses.length === 0}
-      className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50 transition"
-    >
-      <i className="fa-solid fa-file-csv mr-1"></i>
-      {isExportingUtilization ? "Exporting..." : "Utilization CSV"}
-    </button>
-  </>
-)}                </div>
+                  <select
+                    value={filterDept}
+                    onChange={(e) => {
+                      setFilterDept(e.target.value);
+                      setFilterBatch("ALL");
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white"
+                  >
+                    <option value="ALL">All Departments</option>
+                    {PROGRAM_OPTIONS.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={filterBatch}
+                    onChange={(e) => setFilterBatch(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50/60 text-xs font-semibold text-violet-900"
+                  >
+                    <option value="ALL">
+                      {filterDept === "ALL" ? "All Batches" : `All ${filterDept} Batches`}
+                    </option>
+                    <option value="UNBATCHED">Dept Add/Drop (Unbatched)</option>
+                    {catalogCascadingBatches.map((b) => (
+                      <option key={b} value={b}>
+                        Batch {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {isLoadingCourses ? (
                 <div className="py-8 text-center text-xs text-slate-500">Loading catalog...</div>
-              ) : courses.length === 0 ? (
+              ) : visibleCatalogCourses.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
-                  No courses published yet. Use the form on the left to add your first course.
+                  No courses match the selected term, department, and batch filter.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -724,11 +943,26 @@ export default function AdminDashboard({ user, navigate }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                      {courses.map((course) => {
+                      {visibleCatalogCourses.map((course) => {
                         const isSelected = selectedCourse?.id === course.id;
                         const enrolledCount = course.enrolledCount ?? 0;
                         const capacity = course.maxCapacity ?? 30;
                         const isAssigning = assigningInstructorCourseId === course.id;
+                        const courseProgKey = getProgramKeyFromBatchOrMeta(
+                          course.degreeLevel,
+                          course.departmentCode,
+                          course.targetBatch
+                        );
+                        const rowInstructors = courseProgKey
+                          ? instructors.filter((inst) => {
+                              const instKey = getProgramKeyFromBatchOrMeta(
+                                inst.degreeLevel,
+                                inst.departmentCode,
+                                inst.batch
+                              );
+                              return !instKey || instKey === courseProgKey || inst.id === course.instructorId;
+                            })
+                          : instructors;
 
                         return (
                           <tr
@@ -745,6 +979,22 @@ export default function AdminDashboard({ user, navigate }) {
                                   <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-mono">
                                     {course.termCode}
                                   </span>
+                                )}
+                                {courseProgKey && (
+                                  <span className="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                                    {courseProgKey}
+                                  </span>
+                                )}
+                                {course.targetBatch ? (
+                                  <span className="inline-block px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[11px] font-mono font-semibold">
+                                    Batch: {course.targetBatch}
+                                  </span>
+                                ) : (
+                                  courseProgKey && (
+                                    <span className="inline-block px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                                      Dept Add/Drop
+                                    </span>
+                                  )
                                 )}
                                 {course.meetingDays && course.startTime && course.endTime && (
                                   <span className="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-medium">
@@ -775,7 +1025,7 @@ export default function AdminDashboard({ user, navigate }) {
                                   className="max-w-[165px] px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-50"
                                 >
                                   <option value="">Unassigned (TBA)</option>
-                                  {instructors.map((inst) => (
+                                  {rowInstructors.map((inst) => (
                                     <option key={inst.id} value={inst.id}>
                                       {inst.fullName || inst.email}
                                     </option>
@@ -862,7 +1112,7 @@ export default function AdminDashboard({ user, navigate }) {
               )}
             </div>
 
-            {/* Live Class Roster Panel */}
+            {/* Live Class Roster Panel with Cascading Department -> Batch Student Filter */}
             {selectedCourse && (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -876,7 +1126,7 @@ export default function AdminDashboard({ user, navigate }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                      {roster.filter((r) => r.status === "ENROLLED").length} Active / {roster.length} Total
+                      {visibleRoster.filter((r) => r.status === "ENROLLED").length} Active / {visibleRoster.length} Shown
                     </span>
                     {canAssignGrades && (
                       <>
@@ -909,13 +1159,52 @@ export default function AdminDashboard({ user, navigate }) {
                   </div>
                 </div>
 
+                {/* Cascading Student Department -> Batch Filter inside Roster */}
+                {!isLoadingRoster && roster.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={rosterDeptFilter}
+                      onChange={(e) => {
+                        setRosterDeptFilter(e.target.value);
+                        setRosterBatchFilter("ALL");
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                    >
+                      <option value="ALL">All Student Departments</option>
+                      {PROGRAM_OPTIONS.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={rosterBatchFilter}
+                      onChange={(e) => setRosterBatchFilter(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50/60 text-xs font-semibold text-violet-900"
+                    >
+                      <option value="ALL">
+                        {rosterDeptFilter === "ALL"
+                          ? "All Student Batches"
+                          : `All ${rosterDeptFilter} Batches`}
+                      </option>
+                      <option value="INDIVIDUAL">Individual / No Batch</option>
+                      {rosterCascadingBatches.map((b) => (
+                        <option key={b} value={b}>
+                          Batch {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {isLoadingRoster ? (
                   <div className="py-6 text-center text-xs text-slate-500">
                     Fetching enrolled students...
                   </div>
-                ) : roster.length === 0 ? (
+                ) : visibleRoster.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-500">
-                    No students have enrolled in this course yet.
+                    No students match the selected department and batch filter.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -923,13 +1212,13 @@ export default function AdminDashboard({ user, navigate }) {
                       <thead>
                         <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                           <th className="py-2 px-2">Student</th>
-                          <th className="py-2 px-2">Email</th>
+                          <th className="py-2 px-2">Department &amp; Batch</th>
                           <th className="py-2 px-2">Status</th>
                           <th className="py-2 px-2 text-right">Grade / Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {roster.map((entry, idx) => {
+                        {visibleRoster.map((entry, idx) => {
                           const isEnrolled = entry.status === "ENROLLED";
                           const isSaving = savingGradeId === entry.enrollmentId;
                           const canAdminDrop = [
@@ -940,11 +1229,31 @@ export default function AdminDashboard({ user, navigate }) {
 
                           return (
                             <tr key={entry.enrollmentId || idx} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-2 font-medium text-slate-900">
-                                {entry.studentName || entry.fullName || "—"}
+                              <td className="py-2.5 px-2">
+                                <div className="font-medium text-slate-900">
+                                  {entry.resolvedName}
+                                </div>
+                                <div className="text-xs text-slate-500">
+                                  {entry.studentEmail || entry.email}
+                                </div>
                               </td>
-                              <td className="py-2.5 px-2 text-slate-600">
-                                {entry.studentEmail || entry.email}
+                              <td className="py-2.5 px-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {entry.resolvedProgKey && (
+                                    <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                                      {entry.resolvedProgKey}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold border ${
+                                      entry.resolvedBatch
+                                        ? "bg-violet-50 text-violet-800 border-violet-200"
+                                        : "bg-slate-100 text-slate-500 border-slate-200 font-sans font-normal"
+                                    }`}
+                                  >
+                                    {entry.resolvedBatch || "Individual"}
+                                  </span>
+                                </div>
                               </td>
                               <td className="py-2.5 px-2">
                                 <span
@@ -1052,17 +1361,17 @@ export default function AdminDashboard({ user, navigate }) {
             setAnalyticsRefreshKey((k) => k + 1);
           }}
         />
-        
+
         <StudentHoldsManagerPanel key={holdsRefreshKey} />
-            {canAssignGrades && (
+        {canAssignGrades && (
           <BursarTuitionLedgerPanel
-               refreshTrigger={analyticsRefreshKey}
-               onLedgerChanged={() => {
-               setHoldsRefreshKey((k) => k + 1);
+            refreshTrigger={analyticsRefreshKey}
+            onLedgerChanged={() => {
+              setHoldsRefreshKey((k) => k + 1);
               setAnalyticsRefreshKey((k) => k + 1);
-             }}
-         />
-         )}
+            }}
+          />
+        )}
         {isAdmin && <AdminGovernancePanel />}
         {canAssignGrades && <CurriculumManagerPanel courses={courses} />}
         {canAssignGrades && <AuditLogInspectorPanel refreshTrigger={analyticsRefreshKey} />}
@@ -1126,19 +1435,19 @@ export default function AdminDashboard({ user, navigate }) {
       />
 
       <BulkCsvImportModal
-  isOpen={isBulkImportOpen}
-  onClose={() => setIsBulkImportOpen(false)}
-  onImported={(summary) => {
-    loadCourses();
-    setFeedback({
-      type: "success",
-      text:
-        summary.importType === "COURSES"
-          ? `Bulk imported ${summary.validOrImportedCount} course(s) into the catalog.`
-          : `Bulk onboarded ${summary.validOrImportedCount} student account(s).`,
-    });
-  }}
-/>
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        onImported={(summary) => {
+          loadCourses();
+          setFeedback({
+            type: "success",
+            text:
+              summary.importType === "COURSES"
+                ? `Bulk imported ${summary.validOrImportedCount} course(s) into the catalog.`
+                : `Bulk onboarded ${summary.validOrImportedCount} student account(s).`,
+          });
+        }}
+      />
     </main>
   );
 }

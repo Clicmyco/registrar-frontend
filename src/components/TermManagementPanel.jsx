@@ -6,6 +6,7 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [addDropDeadline, setAddDropDeadline] = useState("");
+  const [newIntakeOpen, setNewIntakeOpen] = useState(true);
   const [setActive, setSetActive] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -45,12 +46,14 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
         code: code.trim().toUpperCase(),
         name: name.trim(),
         registrationOpen: true,
+        newIntakeOpen,
         addDropDeadline: addDropDeadline || null,
         setActive,
       });
       setCode("");
       setName("");
       setAddDropDeadline("");
+      setNewIntakeOpen(true);
       setFeedback({ type: "success", text: "Academic term created." });
       await loadTerms();
       if (typeof onTermUpdated === "function") onTermUpdated();
@@ -130,7 +133,7 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
             Academic Terms &amp; Registration Windows
           </h2>
           <p className="text-xs text-slate-500">
-            Control the active semester, open/close student registration, and edit add/drop deadlines
+            Control active semesters, Cycle 1 new-student intake vs. Cycle 2 returning-only windows, and add/drop deadlines
           </p>
         </div>
         <button
@@ -168,18 +171,35 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
           </div>
           <input
             type="text"
-            placeholder="Code (e.g. 2027-SPRING)"
+            placeholder="Code (e.g. 2027-SEM1)"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono uppercase"
           />
           <input
             type="text"
-            placeholder="Name (e.g. Spring Semester 2027)"
+            placeholder="Name (e.g. Semester I 2027)"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
           />
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Registration Cycle Eligibility
+            </label>
+            <select
+              value={newIntakeOpen ? "INTAKE_AND_RETURNING" : "RETURNING_ONLY"}
+              onChange={(e) => setNewIntakeOpen(e.target.value === "INTAKE_AND_RETURNING")}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800"
+            >
+              <option value="INTAKE_AND_RETURNING">
+                Cycle 1: New Incoming + Returning Students
+              </option>
+              <option value="RETURNING_ONLY">
+                Cycle 2: Returning Students Only (No New Intake)
+              </option>
+            </select>
+          </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Add / Drop Deadline
@@ -218,6 +238,7 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <th className="py-2 px-2">Term</th>
                   <th className="py-2 px-2">Add/Drop Deadline</th>
+                  <th className="py-2 px-2">Cycle Intake</th>
                   <th className="py-2 px-2">Registration</th>
                   <th className="py-2 px-2 text-right">Actions</th>
                 </tr>
@@ -228,6 +249,7 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
                   const isDeadlinePassed = Boolean(
                     t.addDropDeadline && todayIso > t.addDropDeadline
                   );
+                  const allowsNewIntake = t.newIntakeOpen !== false;
 
                   return (
                     <tr key={t.id} className={isEditing ? "bg-indigo-50/40" : ""}>
@@ -304,6 +326,18 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
 
                       <td className="py-3 px-2">
                         <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
+                            allowsNewIntake
+                              ? "bg-violet-50 text-violet-700 border-violet-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {allowsNewIntake ? "New + Returning" : "Returning Only"}
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-2">
+                        <span
                           className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                             t.registrationOpen
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -345,6 +379,17 @@ export default function TermManagementPanel({ onTermUpdated = null }) {
                             >
                               <i className="fa-solid fa-pen-to-square mr-1"></i>
                               Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleToggle(t, { newIntakeOpen: !allowsNewIntake })
+                              }
+                              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 transition"
+                              title="Switch between Cycle 1 (New + Returning) and Cycle 2 (Returning Students Only)"
+                            >
+                              {allowsNewIntake ? "Set Returning-Only" : "Allow New Intake"}
                             </button>
                             <button
                               type="button"

@@ -42,10 +42,26 @@ async function apiRequest(endpoint, options = {}) {
 }
 
 // --- Auth Endpoints ---
-export function registerUser({ firstName, middleName, lastName, email, password }) {
+export function registerUser({
+  firstName,
+  middleName,
+  lastName,
+  email,
+  password,
+  degreeLevel,
+  departmentCode,
+}) {
   return apiRequest("/auth/register", {
     method: "POST",
-    body: JSON.stringify({ firstName, middleName, lastName, email, password }),
+    body: JSON.stringify({
+      firstName,
+      middleName,
+      lastName,
+      email,
+      password,
+      degreeLevel,
+      departmentCode,
+    }),
   });
 }
 
@@ -1031,5 +1047,31 @@ export function recordTuitionPayment(payload) {
 export function syncStudentFinancialHold(studentId) {
   return apiRequest(`/tuition/students/${studentId}/sync-hold`, {
     method: "POST",
+  });
+}
+// --- Student Cohort Batch Registration & Management (v5.4) ---
+
+
+export function enrollInMyBatch(termId = null) {
+  const qs = termId ? `?termId=${encodeURIComponent(termId)}` : "";
+  return apiRequest(`/enrollments/enroll-batch${qs}`, {
+    method: "POST",
+  });
+}
+
+export function updateAdminUserBatch(userId, batch) {
+  return apiRequest(`/admin/users/${userId}/batch`, {
+    method: "PATCH",
+    body: JSON.stringify({ batch: batch || null }),
+  });
+}
+
+export function updateAdminUserDepartment(userId, { degreeLevel, departmentCode }) {
+  return apiRequest(`/admin/users/${userId}/department`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      degreeLevel: degreeLevel || null,
+      departmentCode: departmentCode || null,
+    }),
   });
 }

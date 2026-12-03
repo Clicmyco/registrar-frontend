@@ -8,14 +8,28 @@ import {
   saveSession,
 } from "../services/api";
 
+const PROGRAM_DEPARTMENTS = {
+  UG: [
+    { code: "SE", label: "Software Engineering (B.Sc.)" },
+    { code: "CS", label: "Computer Science (B.Sc.)" },
+  ],
+  PG: [
+    { code: "CYS", label: "Cyber Security (M.Sc.)" },
+    { code: "IS", label: "Information Systems (M.Sc.)" },
+    { code: "CS", label: "Computer Science (M.Sc.)" },
+  ],
+};
+
 export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
   // 4-mode state machine: 'login' | 'register' | 'forgot' | 'reset'
   const [authMode, setAuthMode] = useState("login");
 
-  // Profile & Auth fields
+  // Profile, Program & Auth fields
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [degreeLevel, setDegreeLevel] = useState("UG");
+  const [departmentCode, setDepartmentCode] = useState("SE");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -26,6 +40,12 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [isError, setIsError] = useState(false);
+
+  const handleLevelChange = (nextLevel) => {
+    setDegreeLevel(nextLevel);
+    const defaultDept = PROGRAM_DEPARTMENTS[nextLevel]?.[0]?.code || "CS";
+    setDepartmentCode(defaultDept);
+  };
 
   const switchMode = (nextMode) => {
     setAuthMode(nextMode);
@@ -75,6 +95,11 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
         setStatusMessage("Please fill in all required fields.");
         return;
       }
+      if (!degreeLevel || !departmentCode) {
+        setIsError(true);
+        setStatusMessage("Please select your program level and department.");
+        return;
+      }
       if (password.length < 6) {
         setIsError(true);
         setStatusMessage("Password must be at least 6 characters long.");
@@ -88,15 +113,24 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
 
       setIsLoading(true);
       try {
-        await registerUser({
+        const created = await registerUser({
           firstName: firstName.trim(),
           middleName: middleName.trim(),
           lastName: lastName.trim(),
           email: email.trim(),
           password,
+          degreeLevel,
+          departmentCode,
         });
+        const assignedBatch =
+          created && typeof created === "object" && created.batch
+            ? ` Assigned Cohort: ${created.batch}.`
+            : ` Your ${degreeLevel}-${departmentCode} intake cohort batch has been automatically assigned.`;
+
         setIsError(false);
-        setStatusMessage("Account created successfully! Please sign in with your new credentials.");
+        setStatusMessage(
+          `Account created successfully!${assignedBatch} Please sign in with your new credentials.`
+        );
         setAuthMode("login");
         setPassword("");
         setConfirmPassword("");
@@ -178,7 +212,7 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
     register: {
       icon: "fa-user-plus",
       title: "Create Student Account",
-      subtitle: "Enter your academic profile details to register as a student.",
+      subtitle: "Select your academic program and department to auto-join your intake cohort.",
     },
     forgot: {
       icon: "fa-envelope-open-text",
@@ -191,6 +225,9 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
       subtitle: `Enter the 6-digit code sent to ${email} and choose a new password.`,
     },
   }[authMode];
+
+  const currentYear = new Date().getFullYear();
+  const sampleCohortCode = `${degreeLevel}-${departmentCode}-${currentYear}-A`;
 
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -249,7 +286,7 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
           ) : (
             <>
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                {/* REGISTER ONLY: Name Fields */}
+                {/* REGISTER ONLY: Name & Academic Program Fields */}
                 {authMode === "register" && (
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -293,6 +330,69 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
                         placeholder="e.g. Bikila"
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
+                    </div>
+
+                    {/* Program Level (UG vs PG) */}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Program Level <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleLevelChange("UG")}
+                          className={`py-2 px-3 rounded-xl border text-xs font-semibold transition ${
+                            degreeLevel === "UG"
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                              : "bg-white text-slate-700 border-slate-300 hover:border-indigo-300"
+                          }`}
+                        >
+                          Undergraduate (UG)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleLevelChange("PG")}
+                          className={`py-2 px-3 rounded-xl border text-xs font-semibold transition ${
+                            degreeLevel === "PG"
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                              : "bg-white text-slate-700 border-slate-300 hover:border-indigo-300"
+                          }`}
+                        >
+                          Postgraduate (PG)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Department Selector */}
+                    <div>
+                      <label htmlFor="departmentCode" className="block text-xs font-semibold text-slate-700 mb-1">
+                        Department <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        id="departmentCode"
+                        value={departmentCode}
+                        onChange={(e) => setDepartmentCode(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        {(PROGRAM_DEPARTMENTS[degreeLevel] || []).map((dept) => (
+                          <option key={dept.code} value={dept.code}>
+                            {dept.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Auto-Cohort Assignment Info */}
+                    <div className="p-3 rounded-xl bg-violet-50/80 border border-violet-200 text-xs text-violet-900 space-y-1">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <i className="fa-solid fa-layer-group text-violet-700"></i>
+                        Automatic Cohort Placement ({sampleCohortCode})
+                      </div>
+                      <p className="text-[11px] text-violet-800 leading-relaxed">
+                        {degreeLevel === "UG"
+                          ? "Undergraduate newcomers are placed into an active cohort block (19-credit semester cap, CGPA ≥ 2.00 standing)."
+                          : "Postgraduate newcomers join a graduate cohort core plus department graduate electives (12-credit semester cap, CGPA ≥ 3.00 standing)."}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -352,7 +452,6 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
                           <span className="text-rose-500">*</span>
                         )}
                       </label>
-                     
                     </div>
                     <div className="relative flex items-center">
                       <input
@@ -374,16 +473,15 @@ export default function AuthPreview({ user, onLoginSuccess, onLogout }) {
                       </button>
                     </div>
 
-                     {authMode === "login" && (
-                        <button
-                          type="button"
-                          onClick={() => switchMode("forgot")}
-                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline mb1"
-                        >
-                          Forgot password?
-                        </button>
-                      )}
-
+                    {authMode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode("forgot")}
+                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline mt-1"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
                   </div>
                 )}
 

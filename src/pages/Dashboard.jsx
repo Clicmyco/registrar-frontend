@@ -8,6 +8,8 @@ import {
   getActiveTerm,
   getAllTerms,
   downloadMyTranscriptPdf,
+  getMyProfile,
+  enrollInMyBatch,
 } from "../services/api";
 import OfficialTranscript from "../components/OfficialTranscript";
 import DegreeAuditPanel from "../components/DegreeAuditPanel";
@@ -20,7 +22,6 @@ import RegistrationWaitlistTracker from "../components/RegistrationWaitlistTrack
 import CourseOverridePanel from "../components/CourseOverridePanel";
 import TranscriptDispatchModal from "../components/TranscriptDispatchModal";
 import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
-//import StudentGradeBreakdownModal from "../components/StudentGradeBreakdownModal";
 import StudentExamAdmissionSlipModal from "../components/StudentExamAdmissionSlipModal";
 import StudentTuitionStatementModal from "../components/StudentTuitionStatementModal";
 
@@ -41,6 +42,13 @@ const statusBadge = {
   WAITLISTED: "bg-purple-50 text-purple-700 border-purple-200",
   REJECTED: "bg-rose-50 text-rose-700 border-rose-200",
   DROPPED: "bg-slate-100 text-slate-600 border-slate-200",
+};
+
+const DEPT_LABELS = {
+  SE: "Software Engineering",
+  CS: "Computer Science",
+  CYS: "Cyber Security",
+  IS: "Information Systems",
 };
 
 export default function Dashboard({ user, navigate }) {
@@ -66,6 +74,12 @@ export default function Dashboard({ user, navigate }) {
   const [prefillPetition, setPrefillPetition] = useState(null);
   const [isTuitionOpen, setIsTuitionOpen] = useState(false);
 
+  // Student Cohort Batch & Department View State
+  const [profile, setProfile] = useState(null);
+  const [catalogView, setCatalogView] = useState("BATCH"); // "BATCH" | "DEPARTMENT"
+  const [isBatchEnrolling, setIsBatchEnrolling] = useState(false);
+  const [batchResult, setBatchResult] = useState(null);
+
   const isAdmin = user?.roles?.includes("ROLE_ADMIN");
   const isStudent = user?.roles?.includes("ROLE_STUDENT");
 
@@ -73,17 +87,22 @@ export default function Dashboard({ user, navigate }) {
     if (!user) return;
     setIsLoading(true);
     try {
-      const [catalog, active, termList, myEnrollments] = await Promise.all([
+      const [catalog, active, termList, myEnrollments, myProfile] = await Promise.all([
         getAllCourses(termFilter || null),
         getActiveTerm().catch(() => null),
         getAllTerms().catch(() => []),
         isStudent ? getMyEnrollments() : Promise.resolve([]),
+        getMyProfile().catch(() => null),
       ]);
 
       setCourses(catalog);
       setActiveTerm(active);
       setTerms(Array.isArray(termList) ? termList : []);
       setEnrollments(myEnrollments);
+      setProfile(myProfile);
+      if (myProfile && !myProfile.batch) {
+        setCatalogView("DEPARTMENT");
+      }
     } catch (err) {
       setFeedback({
         type: "error",
@@ -128,9 +147,12 @@ export default function Dashboard({ user, navigate }) {
               (!viewed || !e.termCode || e.termCode === viewed.code)
           )
           .reduce((sum, item) => sum + item.credits, 0);
+        const isPg = Boolean(profile?.batch?.toUpperCase().startsWith("PG-"));
+        const maxOverload = isPg ? 15 : 27;
+        const minOverload = isPg ? 13 : 20;
         const neededCredits = Math.min(
-          27,
-          Math.max(20, committedCredits + (targetCourse?.credits || 3))
+          maxOverload,
+          Math.max(minOverload, committedCredits + (targetCourse?.credits || 3))
         );
 
         petitionAction = {
@@ -160,6 +182,24 @@ export default function Dashboard({ user, navigate }) {
       setFeedback({ type: "error", text: err.message });
     } finally {
       setActionLoadingId(null);
+    }
+  };
+
+  const handleBatchEnroll = async () => {
+    setFeedback(null);
+    setBatchResult(null);
+    setIsBatchEnrolling(true);
+    try {
+      const result = await enrollInMyBatch(selectedTermId || null);
+      setBatchResult(result);
+      await loadDashboardData();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "Batch registration failed.",
+      });
+    } finally {
+      setIsBatchEnrolling(false);
     }
   };
 
@@ -306,11 +346,72 @@ export default function Dashboard({ user, navigate }) {
     now.getDate()
   ).padStart(2, "0")}`;
 
+  // Cohort & UG/PG Program Resolution
+  const studentBatch = profile?.batch ? profile.batch.trim().toUpperCase() : null;
+  const batchParts = studentBatch ? studentBatch.split("-") : [];
+  const isPgStudent = Boolean(
+    profile?.degreeLevel?.toUpperCase() === "PG" ||
+      (studentBatch && studentBatch.startsWith("PG-"))
+  );
+  const pgDeptPrefix = isPgStudent
+    ? batchParts.length >= 2
+      ? `${batchParts[0]}-${batchParts[1]}`
+      : profile?.departmentCode
+      ? `PG-${profile.departmentCode.trim().toUpperCase()}`
+      : ""
+    : "";
+  const creditCapDisplay = isPgStudent ? 12 : 19;
+
+  const studentDeptCode =
+    profile?.departmentCode?.trim().toUpperCase() ||
+    (batchParts.length >= 2 && (batchParts[0] === "UG" || batchParts[0] === "PG")
+      ? batchParts[1]
+      : "");
+
+  const deptName =
+    studentDeptCode && DEPT_LABELS[studentDeptCode]
+      ? `${isPgStudent ? "M.Sc." : "B.Sc."} ${DEPT_LABELS[studentDeptCode]}`
+      : isPgStudent
+      ? "Postgraduate Program"
+      : "Undergraduate Program";
+
+  const matchesStudentBatch = (course) => {
+    if (!studentBatch) return false;
+    const targetUpper = course.targetBatch ? course.targetBatch.trim().toUpperCase() : "";
+    if (!targetUpper) return false;
+    if (targetUpper === studentBatch) return true;
+    if (
+      isPgStudent &&
+      (targetUpper === "PG-ALL" ||
+        (pgDeptPrefix && targetUpper === `${pgDeptPrefix}-ELECTIVE`))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const matchesStudentDepartment = (course) => {
+    if (matchesStudentBatch(course)) return true;
+    const targetUpper = course.targetBatch ? course.targetBatch.trim().toUpperCase() : "";
+    const cDept = course.departmentCode ? course.departmentCode.trim().toUpperCase() : "";
+    if (!studentBatch) {
+      // Individual track student (unassigned from batch by Admin for remediation)
+      return !targetUpper && (!studentDeptCode || !cDept || cDept === studentDeptCode);
+    }
+    if (!studentDeptCode) return false;
+    return !targetUpper && cDept === studentDeptCode;
+  };
+
+  const visibleCourses = isAdmin
+    ? courses
+    : catalogView === "DEPARTMENT"
+    ? courses.filter(matchesStudentDepartment)
+    : courses.filter(matchesStudentBatch);
+
   return (
     <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <section className="space-y-6">
-
-     {/* Profile Summary Header */}
+        {/* Profile Summary Header */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
           {/* Top Row: Student Identity + KPI Pills + Notification Bell */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -332,9 +433,21 @@ export default function Dashboard({ user, navigate }) {
                   >
                     {isAdmin ? "Registrar Admin" : "Active Student"}
                   </span>
+                  {!isAdmin && (
+                    <span
+                      className={`px-2 py-0.5 text-xs font-semibold rounded border whitespace-nowrap shrink-0 ${
+                        studentBatch
+                          ? "bg-indigo-50 text-indigo-700 border-indigo-200 font-mono"
+                          : "bg-slate-100 text-slate-500 border-slate-200"
+                      }`}
+                    >
+                      <i className="fa-solid fa-users-rectangle mr-1"></i>
+                      {studentBatch ? `Batch ${studentBatch}` : "Individual Track"}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5 truncate">
-                  {user.email} • B.Sc. Computer Science
+                  {user.email} {!isAdmin ? `• ${deptName}` : ""}
                 </p>
               </div>
             </div>
@@ -345,7 +458,7 @@ export default function Dashboard({ user, navigate }) {
                   <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 whitespace-nowrap">
                     <div className="text-[11px] text-slate-500">Enrolled Credits</div>
                     <div className="text-base font-extrabold text-indigo-700">
-                      {termCredits} / 19 Cr
+                      {termCredits} / {creditCapDisplay} Cr
                     </div>
                   </div>
 
@@ -385,6 +498,21 @@ export default function Dashboard({ user, navigate }) {
           {/* Bottom Row: Student Quick Actions */}
           {!isAdmin && (
             <div className="flex flex-wrap items-center gap-2 pt-3.5 border-t border-slate-100">
+              {studentBatch && (
+                <button
+                  type="button"
+                  disabled={isBatchEnrolling}
+                  onClick={handleBatchEnroll}
+                  className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap"
+                  title={`Register all semester courses assigned to Batch ${studentBatch}`}
+                >
+                  <i className="fa-solid fa-layer-group mr-1.5"></i>
+                  {isBatchEnrolling
+                    ? `Enrolling Batch ${studentBatch}...`
+                    : `Register Batch ${studentBatch}`}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setIsTuitionOpen(true)}
@@ -480,6 +608,66 @@ export default function Dashboard({ user, navigate }) {
           </div>
         )}
 
+        {/* Batch Registration Outcome Card */}
+        {batchResult && (
+          <div className="p-4 rounded-2xl bg-violet-50/80 border border-violet-200 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-violet-950">
+                <i className="fa-solid fa-layer-group mr-1.5 text-violet-700"></i>
+                Batch {batchResult.batch} Registration Summary ({batchResult.termName})
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                  {batchResult.submittedCount} Submitted
+                </span>
+                {batchResult.waitlistedCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-semibold">
+                    {batchResult.waitlistedCount} Waitlisted
+                  </span>
+                )}
+                {batchResult.skippedCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
+                    {batchResult.skippedCount} Skipped
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setBatchResult(null)}
+                  className="text-slate-500 hover:text-slate-800 font-bold ml-1"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <div className="divide-y divide-violet-200/70 bg-white rounded-xl border border-violet-200">
+              {(batchResult.outcomes || []).map((item) => (
+                <div
+                  key={item.courseId}
+                  className="px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-mono font-bold text-slate-800 mr-1.5">
+                      {item.courseCode}
+                    </span>
+                    <span className="text-slate-700">{item.title}</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded font-semibold ${
+                      item.outcome === "PENDING_APPROVAL"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : item.outcome === "WAITLISTED"
+                        ? "bg-purple-50 text-purple-700"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {item.message}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Active Semester Banner */}
         {activeTerm && (
           <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -494,6 +682,17 @@ export default function Dashboard({ user, navigate }) {
                 }`}
               >
                 {activeTerm.registrationOpen ? "Registration Open" : "Registration Closed"}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                  activeTerm.newIntakeOpen !== false
+                    ? "bg-violet-50 text-violet-700 border-violet-200"
+                    : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
+              >
+                {activeTerm.newIntakeOpen !== false
+                  ? "Cycle 1: New Intake + Returning"
+                  : "Cycle 2: Returning Students Only"}
               </span>
             </div>
             {activeTerm.addDropDeadline && (
@@ -526,7 +725,6 @@ export default function Dashboard({ user, navigate }) {
         ) : (
           <>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
               {/* Course Catalog & Registration Table (7 Columns for Students, 12 for Admin) */}
               <div
                 className={`${
@@ -539,11 +737,44 @@ export default function Dashboard({ user, navigate }) {
                       Semester Course Registration
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Live course catalog loaded from Spring Boot
+                      {catalogView === "BATCH" && studentBatch
+                        ? `Showing courses assigned to Batch ${studentBatch}`
+                        : `Showing ${DEPT_LABELS[studentDeptCode] || "department"} courses for Add / Drop`}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isAdmin && (
+                      <div className="inline-flex rounded-xl border border-slate-200 p-0.5 bg-slate-50">
+                        {studentBatch && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogView("BATCH")}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                              catalogView === "BATCH"
+                                ? "bg-violet-600 text-white shadow-2xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            <i className="fa-solid fa-users-rectangle mr-1"></i>
+                            My Batch ({studentBatch})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCatalogView("DEPARTMENT")}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                            catalogView === "DEPARTMENT"
+                              ? "bg-indigo-600 text-white shadow-2xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          <i className="fa-solid fa-building-columns mr-1"></i>
+                          Department Add / Drop
+                        </button>
+                      </div>
+                    )}
+
                     <select
                       value={selectedTermId}
                       onChange={(e) => {
@@ -573,9 +804,22 @@ export default function Dashboard({ user, navigate }) {
                   <div className="py-10 text-center text-xs text-slate-500">
                     Loading courses from server...
                   </div>
-                ) : courses.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-slate-500">
-                    No courses found in the database yet. Sign in as an Admin to create one!
+                ) : visibleCourses.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-500 space-y-2">
+                    <div>
+                      {catalogView === "BATCH" && studentBatch
+                        ? `No courses have been published yet for Batch ${studentBatch} in this semester.`
+                        : `No additional ${DEPT_LABELS[studentDeptCode] || "department"} courses are open for Add / Drop right now.`}
+                    </div>
+                    {catalogView === "BATCH" && studentBatch && (
+                      <button
+                        type="button"
+                        onClick={() => setCatalogView("DEPARTMENT")}
+                        className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100 transition"
+                      >
+                        View Department Add / Drop Courses
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -591,7 +835,7 @@ export default function Dashboard({ user, navigate }) {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
-                        {courses.map((course) => {
+                        {visibleCourses.map((course) => {
                           const enrollment = enrollments.find((e) => e.courseId === course.id);
                           const isBusy = actionLoadingId === course.id;
                           const enrolledCount = course.enrolledCount ?? 0;
@@ -603,6 +847,10 @@ export default function Dashboard({ user, navigate }) {
                           const isAddDropClosed = Boolean(
                             courseTerm?.addDropDeadline && todayIso > courseTerm.addDropDeadline
                           );
+
+                          const isBatchRestricted = studentBatch
+                            ? !matchesStudentDepartment(course)
+                            : Boolean(course.targetBatch);
 
                           return (
                             <tr key={course.id} className="hover:bg-slate-50 transition">
@@ -623,6 +871,28 @@ export default function Dashboard({ user, navigate }) {
                                     <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-mono">
                                       {course.termCode}
                                     </span>
+                                  )}
+                                  {course.departmentCode && (
+                                    <span className="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                                      Dept: {course.degreeLevel ? `${course.degreeLevel}-` : ""}{course.departmentCode}
+                                    </span>
+                                  )}
+                                  {course.targetBatch ? (
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded border text-[11px] font-mono font-semibold ${
+                                        isAdmin || !isBatchRestricted
+                                          ? "bg-violet-50 text-violet-800 border-violet-200"
+                                          : "bg-rose-50 text-rose-700 border-rose-200"
+                                      }`}
+                                    >
+                                      Batch: {course.targetBatch}
+                                    </span>
+                                  ) : (
+                                    course.departmentCode && (
+                                      <span className="inline-block px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                                        Dept Add/Drop
+                                      </span>
+                                    )
                                   )}
                                   {course.prerequisiteCourseCode && (
                                     <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
@@ -766,6 +1036,20 @@ export default function Dashboard({ user, navigate }) {
                                       {isBusy ? "..." : "Leave"}
                                     </button>
                                   </div>
+                                ) : isBatchRestricted ? (
+                                  <span
+                                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                                    title={
+                                      course.targetBatch
+                                        ? `Reserved for Batch ${course.targetBatch}`
+                                        : `Your account is restricted to Batch ${studentBatch} courses`
+                                    }
+                                  >
+                                    <i className="fa-solid fa-lock mr-1"></i>
+                                    {course.targetBatch
+                                      ? `Batch ${course.targetBatch} Only`
+                                      : `Batch ${studentBatch} Only`}
+                                  </span>
                                 ) : enrollment?.status === "REJECTED" ? (
                                   <div className="inline-flex items-center gap-2">
                                     <span
@@ -811,7 +1095,11 @@ export default function Dashboard({ user, navigate }) {
                                     onClick={() => handleEnroll(course.id)}
                                     className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 transition"
                                   >
-                                    {isBusy ? "Requesting..." : "Request Course"}
+                                    {isBusy
+                                      ? "Requesting..."
+                                      : !course.targetBatch
+                                      ? "Request Add"
+                                      : "Request Course"}
                                   </button>
                                 )}
                               </td>
@@ -866,7 +1154,6 @@ export default function Dashboard({ user, navigate }) {
                   />
                 </div>
               )}
-
             </div>
 
             {!isAdmin && (
@@ -914,21 +1201,17 @@ export default function Dashboard({ user, navigate }) {
             courseTitle={gradeBreakdownCourse?.courseTitle}
             onClose={() => setGradeBreakdownCourse(null)}
           />
-          <StudentExamAdmissionSlipModal
-           isOpen={isExamSlipOpen}
-           onClose={() => setIsExamSlipOpen(false)}
-           selectedTermId={selectedTermId}
-          />
+
           <StudentExamAdmissionSlipModal
             isOpen={isExamSlipOpen}
-             onClose={() => setIsExamSlipOpen(false)}
-             selectedTermId={selectedTermId}
+            onClose={() => setIsExamSlipOpen(false)}
+            selectedTermId={selectedTermId}
           />
 
-<StudentTuitionStatementModal
-  isOpen={isTuitionOpen}
-  onClose={() => setIsTuitionOpen(false)}
-/>
+          <StudentTuitionStatementModal
+            isOpen={isTuitionOpen}
+            onClose={() => setIsTuitionOpen(false)}
+          />
         </>
       )}
     </main>
